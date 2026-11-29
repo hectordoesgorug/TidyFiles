@@ -78,7 +78,7 @@ startup recovery notices, and managed Trash cleanup.
 | M5-D | Implemented | Standalone Repacker batch execution, mandatory output verification, guarded installation and retirement, and recovery (DD-016, DD-017, DD-086). |
 | M5-E | Implemented | Standalone Repacker settings, filtering, previews, destination review, background execution, collection refresh, and recovery retry. |
 | M5-F | Implemented | Combined Bulk Rename preview, final destination review, verified repacking and renaming under one journal, final-path Post-verify, and Auto-clean. |
-| M5-G | Pending | End-to-end owner acceptance for the Repacker workflows. |
+| M5-G | Owner acceptance pending | Repacker integration audit, regression verification, and disposable owner fixtures. |
 | M6 | Planned | Complete GUI workflows, settings, profiles, shortcuts, themes, and persistent layout. |
 | M6.1 | Planned | Targeted maintainability review after M6 and before M7. Use implemented features and their dependencies to determine which changes are justified. |
 | M6.2 | Planned | Public documentation sanitization and repository audit after M6.1 and before M7; required before the first stable v1.0.0 release. |
@@ -1398,6 +1398,54 @@ real-media tests. Ruff, compileall, pip check, and Git whitespace checks passed.
 Real-media cases exercised photo, video, and audio together and an audio-only
 combined batch. The Windows inspection connection was unavailable for live
 visual and Pylance Basic checks.
+
+## M5-G — Repacker integration and acceptance
+
+The integration audit compared the running configuration and conversion code
+with the legacy source. The settings retain three independently disabled
+categories, four workers per category, the 1–8 range, and JPEG, MP4, and MP3
+defaults. The alternate targets remain PNG and TIFF, MKV, and WAV.
+
+| Stage | Verified behavior |
+| --- | --- |
+| M5-A | Settings persist. JPG and JPEG and TIF and TIFF are equivalent within their respective targets. TIF is accepted as input, and MPG and MPEG remain eligible for MP4 conversion. |
+| M5-B | JPEG uses quality 95, preserves RGB and grayscale modes when appropriate, and composites detected transparency on white. PNG uses optimization, TIFF uses LZW, and HEIC shares the Pillow plugin. GIF stays outside the photo conversion matrix. |
+| M5-C | The MP4 and MKV copy lists match the legacy implementation. Incompatible video uses H.264, medium, and CRF 23. Incompatible audio uses AAC at 128 kbps. Audio-only processing works independently. MP3 uses VBR quality 0, input metadata mapping, and ID3v2.3. WAV uses 16-bit PCM at 44.1 kHz. |
+| M5-D | Mandatory output ownership, nonzero size, actual format, and decoder or stream checks precede original protection. Installation and retirement use verified identities and durable journal checkpoints. Recovery preserves uncertain artifacts and supports selected retry. |
+| M5-E | Standalone filtering and previews follow the shared collection and settings. Scripted Tk checks cover progress, review, dependency failures, final-path Post-verify, Auto-clean, and recovery retry. |
+| M5-F | Repacking precedes final naming and placement in a single job. Combined processing uses the reviewed candidate names, independent Single Folder roots, and existing collision handling. Failed and unresolved entries stay listed. Verified independent files can finish after a failure. |
+
+The implemented Repacker keeps the approved changes to legacy sequencing,
+format eligibility, shared collection behavior, and original protection.
+Portable executables are resolved in the app directory or imported from a
+selected folder. The app has no PATH fallback or bundled media executables.
+Missing media tools leave photo and rename-only processing available.
+Counter remains a UI switch with its algorithm deferred.
+
+Video re-encoding can lose fidelity. Automatic FFmpeg selection can omit
+secondary streams. Photo conversion can omit metadata and frames, RAW
+decoding depends on Pillow, and WAV conversion can reduce higher-resolution
+source fidelity. An eligible source can still fail to decode. Mandatory
+verification checks format and readability or streams within its defined
+scope. [Repacker architecture](ARCHITECTURE.md#repacker-configuration-and-format-eligibility)
+
+The committed baseline started clean at `9ccb78c`, matching `origin/main`
+and the hosted branch. Its Windows lint and test job passed.
+[GitHub Actions run](https://github.com/hectordoesgorug/TidyFiles/actions/runs/46245376178)
+
+Local Windows verification on Python 3.13.17 passed the full suite of 989
+tests and 446 focused checks, including 13 scripted Repacker GUI cases. All 30
+opt-in media tests passed. The new video-only case uses the acceptance fixtures
+to verify unchanged files, MPEG input, stream copying, selective re-encoding,
+silent video, and confirmed corruption evidence. A separate fixture smoke
+check confirmed the probable pair, independent Single Folder destinations,
+and eligible physical Auto-clean. Ruff, compileall, pip check, and Git
+whitespace checks passed.
+
+The acceptance additions are local to the working tree. No production behavior
+changes were required by the audit. Live Windows inspection and Pylance Basic
+were unavailable because the Windows inspection connection failed. Formal
+owner acceptance remains open. [Owner checklist and fixtures](M5_ACCEPTANCE.md)
 
 ## M6.1 — Targeted maintainability review
 

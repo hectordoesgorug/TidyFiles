@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
+from repacker_acceptance_fixtures import build_fixtures
 from test_perceptual_analysis import _SETTINGS, _collection
 from test_repack_executor import _combined_preflight, _execute_combined
 
@@ -30,6 +31,50 @@ from tidyfiles.repacker import ConversionStatus, RepackerOptions
 from tidyfiles.storage import application_directory
 from tidyfiles.transaction_journal import JournalStore
 from tidyfiles.verification import IntegrityVerifier, VerificationStatus
+
+
+def test_acceptance_fixtures_run_video_only_and_include_corruption_evidence(local_tools, tmp_path):
+    _, tools = local_tools
+    assert tools.ffmpeg.path is not None and tools.ffprobe.path is not None
+    root = tmp_path / "fixtures"
+    build_fixtures(root, tools.ffmpeg.path)
+    media_root = root / "media"
+    expected = {
+        "Copy.mkv": ("mpeg4", "aac"), "VideoEncode.mkv": ("h264", "aac"),
+        "AudioEncode.mkv": ("mpeg4", "aac"), "Silent.mkv": ("mpeg4",),
+        "Legacy.mpg": ("mpeg2video",),
+    }
+    unchanged = (media_root / "photos" / "Holiday.png", media_root / "audio" / "Lossless.flac",
+                 media_root / "video" / "KeepMp4.mp4")
+    originals = tuple(path.read_bytes() for path in unchanged)
+    snapshot = _collection(*unchanged, *(
+        media_root / "video" / name for name in expected
+    )).snapshot()
+    portable, local = tmp_path / "portable", tmp_path / "local"
+    portable.mkdir()
+    local.mkdir()
+    store = JournalStore(app_dir=portable, local_app_data=local)
+    defaults = get_repacker_preferences(default_config())
+    preferences = replace(defaults, video=replace(defaults.video, enabled=True))
+
+    result = RepackExecutor(ModifyingJobCoordinator(), store).execute(snapshot, preferences)
+
+    assert not result.recovery_required and not store.discover().transactions, result
+    for row in result.entries:
+        source = Path(row.source_path)
+        if source.name in expected:
+            assert row.outcome is RepackOutcome.INSTALLED and not source.exists(), result
+            assert row.output_path == str(source.with_suffix(".mp4"))
+            output = _inspect_output(tools.ffprobe.path, source.with_suffix(".mp4"))
+            assert tuple(stream["codec_name"] for stream in output["streams"]) == (
+                expected[source.name]
+            )
+        else:
+            assert row.outcome is RepackOutcome.SKIPPED
+    assert tuple(path.read_bytes() for path in unchanged) == originals
+    corrupt = root / "duplicates" / "03_Corrupt.png"
+    (result,) = IntegrityVerifier().verify(_collection(corrupt).snapshot().entries, tools.ffprobe)
+    assert result.status is VerificationStatus.CORRUPTED, result
 
 
 @pytest.mark.parametrize("audio_only", [False, True])
