@@ -71,6 +71,7 @@ not implemented.
 | `src/tidyfiles/repacker.py` | Repacker preferences and pure per-file format eligibility and output naming. |
 | `src/tidyfiles/photo_conversion.py` | Single-file Pillow encoding to an exclusive temporary output, with per-attempt cleanup. |
 | `src/tidyfiles/media_conversion.py` | Single-file FFmpeg video and audio conversion to reserved temporary outputs. |
+| `src/tidyfiles/repack_executor.py` | Standalone batch planning, mandatory output verification, journaled installation and source retirement, and recovery. |
 | `src/tidyfiles/image_support.py` | Shared on-demand HEIF decoder registration for image consumers. |
 | `src/tidyfiles/transaction_record.py` | Versioned transaction records, Windows identity encoding, and finalization evidence validation. |
 | `src/tidyfiles/transaction_journal.py` | Pinned journal sessions, atomic persistence, the independent recovery locator, read-only discovery, and explicitly authorized recovery-record dismissal. |
@@ -852,8 +853,8 @@ converter pins the staging parent, creates one exclusively named temporary
 file with the canonical suffix, and writes through the created handle. A
 failed write requests removal through that same handle. The result includes
 cleanup errors and the artifact path when cleanup cannot be confirmed.
-Conversion success means the temporary file was written and closed. Output
-verification, final installation, and original retirement remain planned.
+Conversion success means the temporary file was written and closed. The
+standalone Repacker executor verifies the output before installing it.
 
 ### Video and audio conversion (DD-097, DD-098, DD-100)
 
@@ -889,9 +890,48 @@ and stops and reaps the process on interruption or timeout. Codec inspection
 is bounded to 30 seconds and encoding to six hours. Before launching FFmpeg,
 the converter exclusively
 creates and pins the output file while permitting writes to that file. A
-successful result means FFmpeg exited successfully and wrote nonempty output.
-Output verification, installation, source retirement, and GUI wiring remain
-planned. [File safety](FILE_SAFETY.md#temporary-media-conversion)
+successful conversion result means FFmpeg exited successfully and wrote
+nonempty output. The batch executor performs output verification and
+installation. [File safety](FILE_SAFETY.md#temporary-media-conversion)
+
+### Standalone Repacker execution
+
+`RepackExecutor.execute()` accepts a finalized collection snapshot and the
+existing Repacker preferences. It derives each same-directory destination
+from the original stem and DD-096 extension. It rejects occupied, aliased,
+unverifiable, and shared destinations before processing. For eligible rows,
+the executor checks discovery identities, registers the planned staging
+paths in the existing journal, and starts a single modifying job. A supplied
+reader barrier must release background handles before processing starts.
+Preparation can be canceled before the journal enters the modifying phase.
+
+Photo, video, and audio run in that order. Each category uses its configured
+worker count for bounded conversion and verification groups. Source reads
+deny concurrent writes and deletion. Installation and journal updates run
+serially. Results retain collection order with per-file outcomes, intended
+destinations, successful output paths, and retained artifacts. Progress
+reports completed files by category and overall. Independent failures allow
+other files to proceed while the journal remains healthy.
+
+Mandatory verification requires the converter's owned identity and a nonempty
+output. Pillow checks the actual image format and loads the image. FFprobe
+checks the container and expected media streams. The verifier distinguishes
+MP4 from QuickTime and other closely related containers by its file-type
+brand and Matroska from WebM by its EBML document type. Audio also requires
+FFprobe at the installation boundary. Optional source and final-output
+verification settings are independent of this check.
+
+DD-086 records the verified temporary output identity before the first
+original move. The executor moves the original to a unique sibling staging
+path and installs the verified output with guarded non-replacing renames.
+It checks and pins the installed output while retiring the protected original.
+Recovery reobserves recorded paths and identities. It restores a protected
+original when the source path is vacant and installation failed, or reverifies
+an installed output before completing a pending retirement. Uncertain paths
+and damaged or unrecorded artifacts remain available for inspection.
+Recovery is callable through the service. Desktop startup still only displays
+recovery information. Combined processing, cross-volume destinations, and
+desktop Repacker controls remain planned.
 
 ## Deferred maintainability review
 

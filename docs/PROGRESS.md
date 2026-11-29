@@ -14,8 +14,8 @@ media-tool settings. M4-D connects probable duplicate review and progressive
 media columns to import. M4-E connects integrity verification and explicit
 Purge. M5-A adds persistent Repacker preferences and read-only format eligibility.
 M5-B adds standalone photo encoding to temporary outputs. M5-C adds video and
-audio conversion to temporary outputs. Final execution, previews, and Repacker
-controls remain planned.
+audio conversion. M5-D adds independently verified, journaled standalone batch
+execution and service-level recovery. Desktop previews and controls remain planned.
 See `docs/FILENAME_ENGINE_COVERAGE.md` for the decision-by-decision audit and
 historical verification record.
 
@@ -74,6 +74,7 @@ startup recovery notices, and managed Trash cleanup.
 | M5-A | Implemented | Schema-v1 Repacker preferences, format eligibility, and per-file extension selection (DD-096). |
 | M5-B | Implemented | Pillow photo conversion to owned temporary outputs (DD-099). |
 | M5-C | Implemented | Portable FFmpeg and FFprobe video and audio conversion to reserved temporary outputs (DD-097, DD-098, DD-100). |
+| M5-D | Implemented | Standalone Repacker batch execution, mandatory output verification, guarded installation and retirement, and recovery (DD-016, DD-017, DD-086). |
 | M6 | Planned | Complete GUI workflows, settings, profiles, shortcuts, themes, and persistent layout. |
 | M6.1 | Planned | Targeted maintainability review after M6 and before M7. Use implemented features and their dependencies to determine which changes are justified. |
 | M6.2 | Planned | Public documentation sanitization and repository audit after M6.1 and before M7; required before the first stable v1.0.0 release. |
@@ -1321,6 +1322,30 @@ recovery, batch scheduling, and desktop workflows remain planned.
 M5-C local Windows verification on Python 3.13.17 passed 225 focused tests,
 all 937 tests in the full suite, and 21 opt-in integration tests with the
 portable FFmpeg and FFprobe 9.1 Essentials build. Ruff, compileall, pip check,
+and Git whitespace checks passed. Live Pylance Basic diagnostics were
+unavailable because the Windows automation connection could not be established.
+
+## M5-D — Standalone Repacker execution and recovery
+
+The executor uses finalized collection entries, validates same-directory
+destinations, and runs photo, video, and audio groups with independent worker
+limits. It verifies actual temporary output formats and identities before
+protecting originals. The DD-086 journal records the verified output and the
+critical moves and retirement. Failures may roll back to a vacant source path
+or retain the original and output for inspection. The recovery service can
+settle registered interrupted Repacker transactions when identities and
+current filesystem conditions support it. [Execution and recovery safety](FILE_SAFETY.md#standalone-repacker-installation-and-recovery)
+
+Owner manual acceptance is deferred to M5-G. Desktop controls, previews,
+combined processing, and the complete optional Post-verify workflow remain
+planned.
+
+The starting M5-C commit `2fedd22` passed
+[Windows CI run 46219247089](https://github.com/hectordoesgorug/TidyFiles/actions/runs/46219247089).
+M5-D local verification on Windows and Python 3.13.17 passed 316 focused
+tests, 38 focused native rename tests, all 961 tests in the full suite,
+and 27 opt-in portable media tests. The full suite includes the large rename
+regression omitted from the focused rename run. Ruff, compileall, pip check,
 and Git whitespace checks passed. Live Pylance Basic diagnostics were
 unavailable because the Windows automation connection could not be established.
 

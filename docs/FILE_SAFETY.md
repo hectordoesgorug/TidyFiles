@@ -412,7 +412,6 @@ even if they appear after inspection. A failed encode requests removal
 through the handle for the newly created file. If cleanup fails or cannot be
 confirmed, the result includes the temporary path and cleanup information.
 Successful conversion leaves a temporary output for the caller to verify.
-Final installation, original retirement, and journal integration are planned.
 
 The video and audio converters also open sources read-only and create a new
 output through a verified staging directory handle. They hold the directory
@@ -424,18 +423,46 @@ file and removes it through the existing identity-checked Windows cleanup.
 Unverifiable or failed cleanup reports the path and reason. Sources and
 unrelated files remain outside the cleanup scope.
 
+## Standalone Repacker installation and recovery
+
+Each destination is alongside its source. The batch locks out other modifying
+jobs and observes case-insensitive names, parent identities, and occupied
+destinations before conversion. Planned staging names are unique siblings
+reserved for the transaction and separate from managed Trash. The converters
+flush outputs for journaled processing. The executor accepts an output only
+when the owned identity, actual target format, and readability or stream
+checks pass, regardless of the optional verification settings.
+
+The executor durably records the output identity and the intended moves before
+using non-replacing handle-relative renames to stage the original and install
+the output. It rechecks source, staging, and destination identities near those
+moves. It verifies the installation and holds the installed file open against
+writes and deletion while removing only the protected original's link.
+Successful retirement leaves the installed file and removes the resolved
+journal. Failures preserve unrelated files and report any retained artifacts.
+
+A failed installation can restore the original only into its verified vacant
+source path. Explicit service recovery inspects the actual recorded paths. It
+can finish a pending retirement only with a matching and reverified installed
+output. It can also finalize a previously completed retirement or clear an
+owned temporary file after a safe failure. If a crash preceded the checkpoint
+that records a temporary file's identity, the service preserves that file
+for inspection. Uncertain identities, collisions, cleanup denials, and failed
+journal writes can leave a transaction unresolved. Repeated recovery attempts
+remain bounded by current observations and never replace occupied paths.
+
 ## Planned safety components
 
 The following remain unimplemented:
 
-- Protected staging for other processing workflows.
-- Safe original retention and verified installation during repacking.
-- Operator-directed resolution of interrupted transactions.
+- Verified Repacker installation at cross-volume destinations in later workflows.
+- Desktop integration for Repacker execution and recovery reporting.
 
 Future filesystem work must independently validate a complete destination plan,
 revalidate before mutation, avoid unauthorized overwrites and deletion, and use
 temporary isolated fixtures for destructive-operation tests. Logs must not be
-used as the sole recovery record. No automatic recovery is performed.
+used as the sole recovery record. Desktop startup performs read-only recovery
+inspection.
 
 Path-based discovery and count-acquisition checks do not provide a handle-based
 defense against an external process replacing a directory with a reparse point

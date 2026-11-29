@@ -448,6 +448,22 @@ class JournalStore:
 
         return RecoveryInspector(self).inspect()
 
+    def open_repack(self, identifier: UUID) -> JournalSession | None:
+        """Open the registered Repacker journal at its last published checkpoint."""
+        with _LOCK:
+            locator, _ = self._locator()
+            path = locator.get(identifier)
+            if path is None:
+                if any(item.transaction_id == identifier for item in self.discover().transactions):
+                    raise JournalError("The Repacker journal exists but is no longer registered")
+                return None
+            payload = _read(path)
+            record = record_from_json(_decode(payload))
+            if record.transaction_id != identifier or record.operation is not OperationType.REPACK:
+                raise JournalError("The registered journal is not the requested Repacker journal")
+            rows = tuple(record_to_json(record)["entries"])
+            return JournalSession(self, path, record, payload, rows)
+
 
 def _inspect_record(path: Path, identifier: UUID) -> RecoveryLocation:
     try:
@@ -544,6 +560,20 @@ class JournalSession:
                 raise ValueError("Only a prepared transaction can start")
             self._persist(replace(self._record, state=TransactionState.IN_PROGRESS))
 
+    def resume_repack(self) -> None:
+        with _LOCK:
+            if (self._record.operation is not OperationType.REPACK
+                    or self._record.state in _TERMINAL):
+                raise JournalError("Only an unresolved Repacker journal can resume")
+            self._persist(replace(self._record, state=TransactionState.IN_PROGRESS, failure=None))
+
+    def retire_completed_repack(self) -> None:
+        with _LOCK:
+            if (self._record.operation is not OperationType.REPACK
+                    or self._record.state not in _TERMINAL):
+                raise JournalError("Expected a completed Repacker journal")
+            self._retire()
+
     def checkpoint(
         self, *entries: TransactionEntry, recovery_required: str | None = None
     ) -> TransactionRecord:
@@ -563,6 +593,8 @@ class JournalSession:
                     or row.destination_observation != old.destination_observation
                     or (old.staging_path is not None and row.staging_path != old.staging_path)
                     or (old.temporary_path is not None and row.temporary_path != old.temporary_path)
+                    or (old.temporary_observation is not None
+                        and row.temporary_observation != old.temporary_observation)
                     or (old.verification is not None and row.verification != old.verification)
                 ):
                     raise ValueError("Checkpoint changes the scope or discards a recorded artifact")

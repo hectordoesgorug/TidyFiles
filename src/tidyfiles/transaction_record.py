@@ -78,6 +78,7 @@ class TransactionEntry:
     outcome: EntryOutcome = EntryOutcome.PENDING
     detail: str | None = None
     verification: EntryVerification | None = None
+    temporary_observation: PathObservation | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -308,7 +309,7 @@ def _verification(value: object) -> EntryVerification:
 
 
 def _entry_to_json(entry: TransactionEntry) -> dict:
-    return {
+    row = {
         "entry_id": str(entry.entry_id),
         "source_path": entry.source_path,
         "destination_path": entry.destination_path,
@@ -321,6 +322,9 @@ def _entry_to_json(entry: TransactionEntry) -> dict:
         "detail": entry.detail,
         "verification": _verification_json(entry.verification),
     }
+    if entry.temporary_observation is not None:
+        row["temporary_observation"] = _observation_json(entry.temporary_observation)
+    return row
 
 
 def _record_to_json(record: TransactionRecord, rows: list[dict]) -> dict:
@@ -341,6 +345,10 @@ def record_to_json(record: TransactionRecord) -> dict:
 
 
 def _entry_from_json(value: object) -> TransactionEntry:
+    temporary = None
+    if isinstance(value, dict) and "temporary_observation" in value:
+        value = dict(value)
+        temporary = _observation(value.pop("temporary_observation"))
     row = _fields(
         value,
         "entry_id",
@@ -369,9 +377,15 @@ def _entry_from_json(value: object) -> TransactionEntry:
         EntryOutcome(row["outcome"]),
         _optional_text(row["detail"]),
         _verification(row["verification"]) if row["verification"] is not None else None,
+        temporary,
     )
     if not _object_is_observed(entry.source_observation):
         raise ValueError("A source requires its native review identity and directory entry")
+    if temporary is not None and (
+        not _object_is_observed(temporary) or entry.temporary_path is None
+        or temporary.actual_name != ntpath.basename(entry.temporary_path)
+    ):
+        raise ValueError("A temporary output requires its native identity and directory entry")
     return entry
 
 
@@ -411,6 +425,8 @@ def _record_from_entries(data: dict, entries: tuple[TransactionEntry, ...]) -> T
     )
     terminal = record.state in {TransactionState.FINALIZED, TransactionState.FAILED_SAFE}
     for entry in record.entries:
+        if entry.temporary_observation is not None and record.operation is not OperationType.REPACK:
+            raise ValueError("Temporary output observations belong to repack transactions")
         if record.state is TransactionState.PREPARED and (
             entry.stage != "prepared" or entry.outcome is not EntryOutcome.PENDING
         ):
@@ -559,3 +575,15 @@ def validate_verification(
             or source.attributes != verified.attributes
         ):
             raise ValueError("Verified object differs from the original")
+    elif operation is OperationType.REPACK and entry.staging_path is not None:
+        staged = entry.temporary_observation
+        output = staged.object_metadata if staged is not None else None
+        installed = observed.object_metadata
+        if output is None or installed is None or (
+            output.identity, output.size_bytes, output.created_time_ns, output.modified_time_ns,
+            output.attributes,
+        ) != (
+            installed.identity, installed.size_bytes, installed.created_time_ns,
+            installed.modified_time_ns, installed.attributes,
+        ) or not installed.size_bytes:
+            raise ValueError("Installed output differs from the verified repack artifact")

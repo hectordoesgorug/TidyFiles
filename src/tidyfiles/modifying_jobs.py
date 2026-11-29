@@ -69,7 +69,9 @@ class ModifyingJobCoordinator:
             self._job = replace(job, cancel_requested=True)
             return True
 
-    def begin_modification(self, job_id: UUID, journal: JournalSession) -> None:
+    def begin_modification(
+        self, job_id: UUID, journal: JournalSession, *, recovery: bool = False,
+    ) -> None:
         """Enter the modifying phase only after its journal boundary succeeds."""
         with self._lock:
             job = self._require_job(job_id)
@@ -79,7 +81,10 @@ class ModifyingJobCoordinator:
                 or job.operation is not journal.record.operation
             ):
                 raise ModifyingJobError("The job cannot start modification with this journal")
-            journal.start()
+            if recovery:
+                journal.resume_repack()
+            else:
+                journal.start()
             self._journal = journal
             self._job = replace(job, modifying=True)
 

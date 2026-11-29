@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Callable
 from contextlib import ExitStack
 from pathlib import Path
@@ -21,6 +22,7 @@ from tidyfiles.repacker import (
     ConversionResult,
     ConversionStatus,
     RepackerOptions,
+    conversion_output_path,
     repack_target_extension,
 )
 from tidyfiles.windows_cleanup import remove_file
@@ -72,6 +74,7 @@ def _video_arguments(target: str, source: Path, probe_data: bytes) -> tuple[str,
 
 def _write_output(
     ffmpeg: Path, arguments: tuple[str, ...], path: Path, cancel_check: Callable[[], bool] | None,
+    *, durable: bool,
 ) -> ConversionResult:
     observer = WindowsPathObserver(capture_identity=True)
     expected = observer(str(path))
@@ -96,6 +99,9 @@ def _write_output(
                 )
                 if not _handle_metadata(observer, handle).size_bytes:
                     raise MediaToolError("FFmpeg produced an empty temporary output")
+                if durable:
+                    with path.open("r+b") as output:
+                        os.fsync(output.fileno())
             finally:
                 observer._close(handle)
         except (Exception, KeyboardInterrupt) as error:
@@ -107,9 +113,13 @@ def _write_output(
                     raise OSError("Temporary output identity could not be confirmed for cleanup")
                 remove_file(observer, str(path), observed)
             except OSError as cleanup_error:
-                return ConversionResult(ConversionStatus.FAILED, path, detail, str(cleanup_error))
+                return ConversionResult(
+                    ConversionStatus.FAILED, path, detail, str(cleanup_error),
+                    created.identity if created is not None else None,
+                )
             return ConversionResult(ConversionStatus.FAILED, detail=detail)
-    return ConversionResult(ConversionStatus.CONVERTED, path)
+    assert created is not None
+    return ConversionResult(ConversionStatus.CONVERTED, path, temporary_identity=created.identity)
 
 
 def _failure_detail(phase: str, error: BaseException) -> str:
@@ -120,7 +130,7 @@ def _failure_detail(phase: str, error: BaseException) -> str:
 
 def _convert(
     category: str, source: Path, options: RepackerOptions, staging_directory: Path,
-    cancel_check: Callable[[], bool] | None,
+    cancel_check: Callable[[], bool] | None, temporary_name: str | None,
 ) -> ConversionResult:
     if not options.enabled:
         return ConversionResult(
@@ -158,8 +168,11 @@ def _convert(
             else:
                 arguments = ("-i", str(source), *_AUDIO_ARGUMENTS[target])
             phase = "Cannot create temporary media output"
-            path = staging_directory.absolute() / f"{category}-{uuid4().hex}{extension}"
-            return _write_output(ffmpeg, arguments, path, cancel_check)
+            name = temporary_name or f"{category}-{uuid4().hex}{extension}"
+            path = conversion_output_path(staging_directory, name, extension)
+            return _write_output(
+                ffmpeg, arguments, path, cancel_check, durable=temporary_name is not None,
+            )
     except (Exception, KeyboardInterrupt) as error:
         return ConversionResult(ConversionStatus.FAILED, detail=_failure_detail(phase, error))
 
@@ -167,14 +180,16 @@ def _convert(
 def convert_video(
     source: Path, options: RepackerOptions, staging_directory: Path, *,
     cancel_check: Callable[[], bool] | None = None,
+    temporary_name: str | None = None,
 ) -> ConversionResult:
     """Probe and convert one video in an existing application-owned directory."""
-    return _convert("video", source, options, staging_directory, cancel_check)
+    return _convert("video", source, options, staging_directory, cancel_check, temporary_name)
 
 
 def convert_audio(
     source: Path, options: RepackerOptions, staging_directory: Path, *,
     cancel_check: Callable[[], bool] | None = None,
+    temporary_name: str | None = None,
 ) -> ConversionResult:
     """Convert one audio file in an existing application-owned directory."""
-    return _convert("audio", source, options, staging_directory, cancel_check)
+    return _convert("audio", source, options, staging_directory, cancel_check, temporary_name)

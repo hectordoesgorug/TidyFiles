@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+from tidyfiles.collection import FileSystemIdentitySnapshot
+
 REPACKER_OUTPUT_EXTENSIONS = {
     "photo": {"JPEG": ".jpg", "PNG": ".png", "TIFF": ".tiff"},
     "video": {"MP4": ".mp4", "MKV": ".mkv"},
@@ -35,6 +37,14 @@ class ConversionResult:
     temporary_path: Path | None = None
     detail: str = ""
     cleanup_error: str | None = None
+    temporary_identity: FileSystemIdentitySnapshot | None = None
+
+
+def conversion_output_path(directory: Path, name: str, extension: str) -> Path:
+    """Accept a planned staging filename, never a path or a different suffix."""
+    if ntpath.basename(name) != name or Path(name).suffix != extension:
+        raise ValueError("Invalid planned conversion staging name")
+    return directory.absolute() / name
 
 
 @dataclass(frozen=True, slots=True)

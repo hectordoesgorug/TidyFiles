@@ -6,23 +6,114 @@ import hashlib
 import json
 import shutil
 import wave
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from PIL import Image
 from test_perceptual_analysis import _SETTINGS, _collection
 
 import tidyfiles.media_tools as media
+from tidyfiles.config import default_config, get_repacker_preferences
 from tidyfiles.media_conversion import convert_audio, convert_video
 from tidyfiles.media_metadata import MediaCells, MediaMetadataProbe
 from tidyfiles.media_tools import MediaCancelled, MediaToolError
+from tidyfiles.modifying_jobs import ModifyingJobCoordinator
 from tidyfiles.perceptual_analysis import (
     SAMPLE_PERCENTAGES,
     PerceptualAnalyzer,
     perceptual_similarity,
 )
+from tidyfiles.repack_executor import RepackExecutor, RepackOutcome
 from tidyfiles.repacker import ConversionStatus, RepackerOptions
 from tidyfiles.storage import application_directory
+from tidyfiles.transaction_journal import JournalStore
 from tidyfiles.verification import IntegrityVerifier, VerificationStatus
+
+
+@pytest.mark.parametrize("audio_only", [False, True])
+def test_real_repack_batch_and_verified_retirement(local_tools, tmp_path, audio_only):
+    _, tools = local_tools
+    assert tools.ffmpeg.path is not None and tools.ffprobe.path is not None
+    portable = tmp_path / "portable"
+    local = tmp_path / "local"
+    portable.mkdir()
+    local.mkdir()
+    store = JournalStore(app_dir=portable, local_app_data=local)
+    audio = tmp_path / "tone.flac"
+    video = tmp_path / "clip.mkv"
+    photo = tmp_path / "photo.png"
+    invalid = tmp_path / "invalid.flac"
+    invalid.write_bytes(b"invalid input")
+    with Image.new("RGB", (24, 12), "green") as image:
+        image.save(photo)
+    _create_video(tools.ffmpeg.path, video, "testsrc2=s=64x48:r=5:d=1")
+    media.run_media_command(
+        tools.ffmpeg.path,
+        ("-v", "error", "-f", "lavfi", "-i", "sine=sample_rate=48000:duration=1",
+         "-c:a", "flac", str(audio)), timeout=15,
+    )
+    default = get_repacker_preferences(default_config())
+    preferences = replace(
+        default, audio=replace(default.audio, enabled=True),
+        photo=replace(default.photo, enabled=not audio_only),
+        video=replace(default.video, enabled=not audio_only),
+    )
+    progress = []
+
+    result = RepackExecutor(ModifyingJobCoordinator(), store).execute(
+        _collection(audio, invalid, video, photo).snapshot(), preferences, progress=progress.append,
+    )
+
+    assert not result.recovery_required, result
+    by_name = {Path(row.source_path).name: row for row in result.entries}
+    assert by_name[invalid.name].outcome is RepackOutcome.CONVERSION_FAILED
+    assert invalid.read_bytes() == b"invalid input"
+    assert by_name[audio.name].outcome is RepackOutcome.INSTALLED and not audio.exists()
+    assert _inspect_output(tools.ffprobe.path, audio.with_suffix(".mp3"))["format"][
+        "format_name"
+    ] == "mp3"
+    if audio_only:
+        assert photo.exists() and video.exists()
+        assert [item.category for item in progress] == ["audio", "audio"]
+    else:
+        assert not photo.exists() and not video.exists()
+        assert [item.category for item in progress] == ["photo", "video", "audio", "audio"]
+        assert _inspect_output(tools.ffprobe.path, video.with_suffix(".mp4"))["streams"][0][
+            "codec_name"
+        ] == "mpeg4"
+        with Image.open(photo.with_suffix(".jpg")) as image:
+            image.load()
+            assert image.format == "JPEG" and image.size == (24, 12)
+    assert not list(tmp_path.glob(".tidyfiles-*")) and not store.discover().transactions
+
+
+@pytest.mark.parametrize(("muxer", "suffix", "target"), [
+    ("mov", ".mp4", "MP4"), ("mp4", ".mp4", "MP4"), ("matroska", ".mkv", "MKV"),
+    ("webm", ".mkv", "MKV"),
+])
+def test_strict_output_verifier_distinguishes_container_aliases(
+    local_tools, tmp_path, muxer, suffix, target,
+):
+    from tidyfiles.destination_observation import WindowsPathObserver
+
+    _, tools = local_tools
+    assert tools.ffmpeg.path is not None
+    path = tmp_path / f"staged{suffix}"
+    media.run_media_command(
+        tools.ffmpeg.path,
+        ("-v", "error", "-f", "lavfi", "-i", "testsrc2=s=64x48:r=5:d=1",
+         "-c:v", "libvpx" if muxer == "webm" else "mpeg4", "-f", muxer, str(path)),
+        timeout=15,
+    )
+    observed = WindowsPathObserver(capture_identity=True)(str(path))
+    status, detail = IntegrityVerifier().check_converted_output(
+        str(path), suffix, target, observed, tools.ffprobe,
+    )
+    expected = VerificationStatus.VERIFIED if muxer in {"mp4", "matroska"} else (
+        VerificationStatus.UNSUPPORTED
+    )
+    assert status is expected, detail
 
 
 @pytest.fixture

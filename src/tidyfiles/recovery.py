@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import ntpath
+from dataclasses import dataclass, replace
 from uuid import UUID
 
 from tidyfiles.collection import FileSystemIdentitySnapshot
@@ -188,9 +189,23 @@ class RecoveryInspector:
             (entry.destination_path, "intended_destination", entry.destination_observation),
         ]
         if entry.staging_path is not None:
-            paths.append((entry.staging_path, "staging", None))
+            staged = None
+            if entry.temporary_observation is not None:
+                staged = replace(
+                    entry.source_observation, actual_name=ntpath.basename(entry.staging_path),
+                )
+            paths.append((entry.staging_path, "staging", staged))
         if entry.temporary_path is not None:
-            paths.append((entry.temporary_path, "temporary", None))
+            paths.append((entry.temporary_path, "temporary", entry.temporary_observation))
+        if entry.temporary_observation is not None and entry.stage in {
+            "before_installation", "before_retirement", "retired", "verified",
+        } and entry.destination_observation is not None:
+            output = replace(
+                entry.destination_observation,
+                actual_name=ntpath.basename(entry.destination_path),
+                object_metadata=entry.temporary_observation.object_metadata,
+            )
+            paths.append((entry.destination_path, "repack_output", output))
         if entry.verification is not None:
             paths.append(
                 (

@@ -26,9 +26,9 @@ session-only. Expression and file-specific errors are shown in the preview;
 Process uses the live filename preview as the review interface and runs fresh
 preflight before renaming. Duplicate checking includes exact exclusion and
 optional perceptual review. Integrity verification and Purge are available.
-Repacker configuration, format eligibility, and temporary photo, video, and
-audio conversion are implemented. Repacking through the desktop interface is
-planned.
+The Repacker service can convert and verify photo, video, and audio outputs,
+then install them beside their sources using a recoverable transaction.
+Repacking through the desktop interface is planned.
 The application is not production-ready.
 
 Use Ctrl+A in the table to select all rows and Delete to remove selected

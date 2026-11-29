@@ -6,6 +6,7 @@ import json
 import struct
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from dataclasses import dataclass
 from enum import StrEnum
 from itertools import batched
@@ -16,11 +17,12 @@ from PIL import Image, UnidentifiedImageError
 
 from tidyfiles.collection import CollectionEntry, ExcludedCorruption
 from tidyfiles.destination_observation import PathObservation, WindowsPathObserver
-from tidyfiles.duplicate_analysis import _FileFailure, _observe, _read_source
+from tidyfiles.duplicate_analysis import _FileFailure, _observe, _open_read_path, _read_source
 from tidyfiles.image_support import ensure_heif_support
 from tidyfiles.media_tools import MediaCancelled, MediaTool, MediaToolError, run_media_command
 from tidyfiles.perceptual_analysis import _IMAGE_EXTENSIONS, _VIDEO_EXTENSIONS
 from tidyfiles.sorting import _AUDIO_EXTENSIONS
+from tidyfiles.windows_rename import _check_open_source
 
 _IMAGE_FORMATS = {
     ".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG", ".bmp": "BMP",
@@ -66,7 +68,7 @@ def _matches_image(header: bytes, image_format: str) -> bool:
 
 
 def _image_check(
-    stream: BinaryIO, header: bytes, extension: str,
+    stream: BinaryIO, header: bytes, extension: str, *, target: str | None = None,
 ) -> tuple[VerificationStatus, str]:
     image_format = _IMAGE_FORMATS.get(extension, "")
     Image.init()
@@ -78,6 +80,8 @@ def _image_check(
     try:
         stream.seek(0)
         with Image.open(stream) as image:
+            if target is not None and image.format != target:
+                return VerificationStatus.UNSUPPORTED, f"Expected {target}, found {image.format}"
             image.load()
     except UnidentifiedImageError as error:
         return (
@@ -105,11 +109,25 @@ def _image_check(
     return VerificationStatus.VERIFIED, "Pillow loaded the image"
 
 
+def _matches_output_container(container: str, header: bytes, target: str) -> bool:
+    aliases = set(container.split(","))
+    if target == "MP4":
+        brand = header[8:12]
+        return "mp4" in aliases and header[4:8] == b"ftyp" and (
+            brand in {b"isom", b"mp41", b"mp42", b"avc1", b"dash"}
+            or len(brand) == 4 and brand.startswith(b"iso") and brand[3:4] in b"23456789"
+        )
+    if target == "MKV":
+        return "matroska" in aliases and header.startswith(b"\x1a\x45\xdf\xa3") and (
+            b"\x42\x82\x88matroska" in header
+        )
+    return target.casefold() in aliases
+
+
 def _container_check(
-    entry: CollectionEntry, header: bytes, size: int, kind: str,
-    probe: MediaTool | None, cancelled: Callable[[], bool],
+    path: str, extension: str, header: bytes, size: int, kind: str,
+    probe: MediaTool | None, cancelled: Callable[[], bool], *, target: str | None = None,
 ) -> tuple[VerificationStatus, str]:
-    extension = entry.source_extension.casefold()
     iso_header = extension in _ISO_VIDEO and header[4:8] == b"ftyp"
     if probe is None or not probe.is_current() or probe.path is None:
         detail = "recognized ISO media header" if iso_header else "header read only"
@@ -130,7 +148,7 @@ def _container_check(
         output = run_media_command(
             probe.path,
             ("-v", "error", "-show_entries", "format=format_name:stream=codec_type,codec_name",
-             "-of", "json", entry.source_path),
+             "-of", "json", path),
             timeout=30, cancel_check=cancelled,
         )
         if not probe.is_current():
@@ -142,6 +160,8 @@ def _container_check(
             return VerificationStatus.UNSUPPORTED, f"FFprobe found no supported {kind} stream"
         if not container:
             return VerificationStatus.INCOMPLETE, "FFprobe did not identify the container"
+        if target is not None and not _matches_output_container(container, header, target):
+            return VerificationStatus.UNSUPPORTED, f"Container does not match {target}: {container}"
         if container == "wav" and truncated_wave:
             return VerificationStatus.CORRUPTED, "WAV RIFF size exceeds the file size"
     except MediaToolError as error:
@@ -200,11 +220,11 @@ class IntegrityVerifier:
                     status, reason = _image_check(stream, header, extension)
                 elif extension in _VIDEO_EXTENSIONS:
                     status, reason = _container_check(
-                        entry, header, source.size, "video", probe, cancelled
+                        entry.source_path, extension, header, source.size, "video", probe, cancelled
                     )
                 elif extension in _AUDIO_EXTENSIONS:
                     status, reason = _container_check(
-                        entry, header, source.size, "audio", probe, cancelled
+                        entry.source_path, extension, header, source.size, "audio", probe, cancelled
                     )
                 else:
                     status, reason = VerificationStatus.VERIFIED, f"Read the initial {size} byte(s)"
@@ -217,6 +237,43 @@ class IntegrityVerifier:
         except MemoryError:
             status, reason = VerificationStatus.INCOMPLETE, "Verification resource limit reached"
         return VerificationResult(entry, status, reason, observation)
+
+    def check_converted_output(
+        self, path: str, extension: str, target: str, expected: PathObservation,
+        probe: MediaTool | None = None, *, cancelled: Callable[[], bool] = lambda: False,
+    ) -> tuple[VerificationStatus, str]:
+        """Require a verified staging identity, actual target format and readable media."""
+        observer = WindowsPathObserver(self._managed, capture_identity=True)
+        metadata = expected.object_metadata
+        if metadata is None or observer(path) != expected:
+            return VerificationStatus.INACCESSIBLE, "Temporary output identity is unavailable"
+        if not metadata.size_bytes:
+            return VerificationStatus.CORRUPTED, "Temporary output is empty"
+        try:
+            with ExitStack() as stack:
+                if cancelled():
+                    raise MediaCancelled
+                stream, handle = _open_read_path(observer, stack, path, expected, 0x01)
+                count = min(512, metadata.size_bytes)
+                header = stream.read(count)
+                if len(header) != count:
+                    return VerificationStatus.INCOMPLETE, "Initial output read was short"
+                if target in {"JPEG", "PNG", "TIFF"}:
+                    result = _image_check(stream, header, extension, target=target)
+                else:
+                    kind = "video" if target in {"MP4", "MKV"} else "audio"
+                    result = _container_check(
+                        path, extension, header, metadata.size_bytes, kind, probe, cancelled,
+                        target=target,
+                    )
+                _check_open_source(observer, handle, expected)
+                if cancelled():
+                    raise MediaCancelled
+                return result
+        except (MediaCancelled, MemoryError) as error:
+            return VerificationStatus.INCOMPLETE, str(error) or "Output verification interrupted"
+        except OSError as error:
+            return VerificationStatus.INACCESSIBLE, str(error)
 
     def verify(
         self, entries: tuple[CollectionEntry, ...], probe: MediaTool | None, *,

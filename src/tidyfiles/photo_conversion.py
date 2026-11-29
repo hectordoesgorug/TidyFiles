@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from contextlib import ExitStack
 from pathlib import Path
 from typing import BinaryIO
@@ -11,14 +12,19 @@ from PIL import Image, UnidentifiedImageError
 
 from tidyfiles.destination_observation import PathOccupancy, WindowsPathObserver
 from tidyfiles.image_support import ensure_heif_support
-from tidyfiles.repacker import REPACKER_OUTPUT_EXTENSIONS, RepackerOptions, repack_target_extension
+from tidyfiles.repacker import (
+    REPACKER_OUTPUT_EXTENSIONS,
+    RepackerOptions,
+    conversion_output_path,
+    repack_target_extension,
+)
 from tidyfiles.repacker import ConversionResult as PhotoConversionResult
 from tidyfiles.repacker import ConversionStatus as PhotoConversionStatus
 from tidyfiles.windows_cleanup import _set_disposition
-from tidyfiles.windows_rename import _open_parent, _open_relative, _raise_status
+from tidyfiles.windows_rename import _handle_metadata, _open_parent, _open_relative, _raise_status
 from tidyfiles.windows_trash import _stream
 
-_OUTPUT_ACCESS = 0x10003  # DELETE, FILE_WRITE_DATA, FILE_READ_DATA
+_OUTPUT_ACCESS = 0x10083  # DELETE, FILE_WRITE_DATA, FILE_READ_DATA, FILE_READ_ATTRIBUTES
 
 
 def _encode_photo(image: Image.Image, output: BinaryIO, target_format: str) -> None:
@@ -42,6 +48,7 @@ def _encode_photo(image: Image.Image, output: BinaryIO, target_format: str) -> N
 
 def convert_photo(
     source: Path, options: RepackerOptions, staging_directory: Path,
+    *, temporary_name: str | None = None,
 ) -> PhotoConversionResult:
     """Convert using validated options and a caller-owned, existing staging directory.
 
@@ -64,6 +71,7 @@ def convert_photo(
         )
 
     path = None
+    identity = None
     phase = "Cannot open source photo"
     try:
         with ExitStack() as stack:
@@ -77,7 +85,8 @@ def convert_photo(
             image.load()
 
             phase = "Cannot create temporary photo output"
-            target = staging_directory.absolute() / f"photo-{uuid4().hex}{extension}"
+            name = temporary_name or f"photo-{uuid4().hex}{extension}"
+            target = conversion_output_path(staging_directory, name, extension)
             observer = WindowsPathObserver(capture_identity=True)
             expected = observer(str(target))
             if expected.occupancy is not PathOccupancy.VACANT or expected.read_only_volume:
@@ -91,15 +100,18 @@ def convert_photo(
             phase = "Cannot write temporary photo output"
             output = stack.enter_context(_stream(observer, handle, writable=True))
             try:
+                identity = _handle_metadata(observer, handle).identity
                 _encode_photo(image, output, target_format)
                 output.flush()
+                if temporary_name is not None:
+                    os.fsync(output.fileno())
             except Exception as error:
                 detail = f"{phase}: {error or type(error).__name__}"
                 try:
                     _set_disposition(handle)
                 except OSError as cleanup_error:
                     return PhotoConversionResult(
-                        PhotoConversionStatus.FAILED, path, detail, str(cleanup_error)
+                        PhotoConversionStatus.FAILED, path, detail, str(cleanup_error), identity,
                     )
                 return PhotoConversionResult(PhotoConversionStatus.FAILED, detail=detail)
     except UnidentifiedImageError as error:
@@ -112,5 +124,6 @@ def convert_photo(
             path,
             f"{phase}: {error or type(error).__name__}",
             "Temporary output cleanup could not be confirmed" if path is not None else None,
+            identity,
         )
-    return PhotoConversionResult(PhotoConversionStatus.CONVERTED, path)
+    return PhotoConversionResult(PhotoConversionStatus.CONVERTED, path, temporary_identity=identity)
