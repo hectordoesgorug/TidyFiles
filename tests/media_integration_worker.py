@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import shutil
 import wave
 from pathlib import Path
@@ -11,6 +12,7 @@ import pytest
 from test_perceptual_analysis import _SETTINGS, _collection
 
 import tidyfiles.media_tools as media
+from tidyfiles.media_conversion import convert_audio, convert_video
 from tidyfiles.media_metadata import MediaCells, MediaMetadataProbe
 from tidyfiles.media_tools import MediaCancelled, MediaToolError
 from tidyfiles.perceptual_analysis import (
@@ -18,6 +20,7 @@ from tidyfiles.perceptual_analysis import (
     PerceptualAnalyzer,
     perceptual_similarity,
 )
+from tidyfiles.repacker import ConversionStatus, RepackerOptions
 from tidyfiles.storage import application_directory
 from tidyfiles.verification import IntegrityVerifier, VerificationStatus
 
@@ -40,6 +43,105 @@ def _create_video(ffmpeg: Path, output: Path, *inputs: str) -> None:
         "-c:v", "mpeg4", "-threads", "1", str(output),
     )
     media.run_media_command(ffmpeg, arguments, timeout=15)
+
+
+def _inspect_output(ffprobe: Path, path: Path):
+    return json.loads(media.run_media_command(
+        ffprobe, ("-v", "error", "-of", "json", "-show_streams", "-show_format", str(path)),
+        timeout=15,
+    ))
+
+
+@pytest.mark.parametrize(
+    ("source_suffix", "target", "video", "audio", "expected"),
+    [
+        ("mkv", "MP4", "mpeg4", "aac", ("mpeg4", "aac")),
+        ("mp4", "MKV", "mpeg4", "aac", ("mpeg4", "aac")),
+        ("mkv", "MP4", "ffv1", "aac", ("h264", "aac")),
+        ("mkv", "MP4", "mpeg4", "flac", ("mpeg4", "aac")),
+        ("mkv", "MP4", "ffv1", "flac", ("h264", "aac")),
+        ("mkv", "MP4", "mpeg4", None, ("mpeg4",)),
+    ],
+)
+def test_real_video_conversion(
+    local_tools, tmp_path, source_suffix, target, video, audio, expected,
+):
+    _, tools = local_tools
+    assert tools.ffmpeg.path is not None and tools.ffprobe.path is not None
+    source = tmp_path / f"Vídeo de prueba.{source_suffix}"
+    staging = tmp_path / "Área temporal"
+    staging.mkdir()
+    audio_arguments = () if audio is None else (
+        "-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-c:a", audio,
+    )
+    media.run_media_command(
+        tools.ffmpeg.path,
+        ("-v", "error", "-f", "lavfi", "-i", "testsrc2=s=64x48:r=5:d=1",
+         *audio_arguments, "-c:v", video, "-threads", "1", str(source)),
+        timeout=15,
+    )
+    before = source.read_bytes()
+
+    result = convert_video(source, RepackerOptions(True, 4, target), staging)
+
+    assert result.status is ConversionStatus.CONVERTED, result
+    assert result.temporary_path is not None
+    assert result.temporary_path.suffix == f".{target.lower()}"
+    output = _inspect_output(tools.ffprobe.path, result.temporary_path)
+    assert ("mp4" if target == "MP4" else "matroska") in output["format"]["format_name"].split(",")
+    assert tuple(stream["codec_name"] for stream in output["streams"]) == expected
+    assert source.read_bytes() == before
+
+
+@pytest.mark.parametrize(("source_format", "source_codec", "target", "target_codec"), [
+    ("flac", "flac", "MP3", "mp3"), ("mp3", "libmp3lame", "WAV", "pcm_s16le"),
+])
+def test_real_audio_conversion(
+    local_tools, tmp_path, source_format, source_codec, target, target_codec,
+):
+    _, tools = local_tools
+    assert tools.ffmpeg.path is not None and tools.ffprobe.path is not None
+    source = tmp_path / f"Áudio de prueba.{source_format}"
+    staging = tmp_path / "Área temporal"
+    staging.mkdir()
+    media.run_media_command(
+        tools.ffmpeg.path,
+        ("-v", "error", "-f", "lavfi", "-i", "sine=sample_rate=48000:duration=1",
+         "-c:a", source_codec, str(source)), timeout=15,
+    )
+    before = source.read_bytes()
+
+    result = convert_audio(source, RepackerOptions(True, 4, target), staging)
+
+    assert result.status is ConversionStatus.CONVERTED, result
+    assert result.temporary_path is not None
+    assert result.temporary_path.suffix == f".{target.lower()}"
+    output = _inspect_output(tools.ffprobe.path, result.temporary_path)
+    assert output["format"]["format_name"] == target.lower()
+    stream = output["streams"][0]
+    assert stream["codec_name"] == target_codec
+    if target == "WAV":
+        assert stream["sample_rate"] == "44100" and stream["sample_fmt"] == "s16"
+    assert source.read_bytes() == before
+
+
+@pytest.mark.parametrize(("convert", "suffix", "target", "phase"), [
+    (convert_video, ".mkv", "MP4", "Cannot inspect video codecs"),
+    (convert_audio, ".flac", "MP3", "Cannot convert media"),
+])
+def test_invalid_media_keeps_original_and_leaves_no_output(
+    local_tools, tmp_path, convert, suffix, target, phase,
+):
+    source = tmp_path / f"invalid{suffix}"
+    source.write_bytes(b"not a media file")
+    staging = tmp_path / "stage"
+    staging.mkdir()
+
+    result = convert(source, RepackerOptions(True, 4, target), staging)
+
+    assert result.status is ConversionStatus.FAILED and phase in result.detail
+    assert source.read_bytes() == b"not a media file"
+    assert result.temporary_path is None and not list(staging.iterdir())
 
 
 def test_real_video_verification_and_missing_probe(local_tools, tmp_path):

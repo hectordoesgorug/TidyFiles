@@ -70,6 +70,7 @@ not implemented.
 | `src/tidyfiles/media_tools.py` | Portable FFmpeg and FFprobe resolution, bounded subprocesses, and explicitly authorized import. |
 | `src/tidyfiles/repacker.py` | Repacker preferences and pure per-file format eligibility and output naming. |
 | `src/tidyfiles/photo_conversion.py` | Single-file Pillow encoding to an exclusive temporary output, with per-attempt cleanup. |
+| `src/tidyfiles/media_conversion.py` | Single-file FFmpeg video and audio conversion to reserved temporary outputs. |
 | `src/tidyfiles/image_support.py` | Shared on-demand HEIF decoder registration for image consumers. |
 | `src/tidyfiles/transaction_record.py` | Versioned transaction records, Windows identity encoding, and finalization evidence validation. |
 | `src/tidyfiles/transaction_journal.py` | Pinned journal sessions, atomic persistence, the independent recovery locator, read-only discovery, and explicitly authorized recovery-record dismissal. |
@@ -825,8 +826,8 @@ integration remain planned.
 
 Eligibility depends only on the filename and preferences. HEIC decoding
 depends on pillow-heif support, and `.raw` is a legacy candidate with
-decoder-dependent coverage. Video and audio conversion will use the existing
-DD-090 portable tool resolution and bounded execution. Users supply FFmpeg and
+decoder-dependent coverage. Video and audio conversion use the existing DD-090
+portable tool resolution and bounded execution. Users supply FFmpeg and
 FFprobe in the development application directory or beside `TidyFiles.exe` in
 a frozen installation. No tools are searched on PATH, downloaded, installed,
 bundled, or redistributed. The resolver checks tool availability without
@@ -854,15 +855,43 @@ cleanup errors and the artifact path when cleanup cannot be confirmed.
 Conversion success means the temporary file was written and closed. Output
 verification, final installation, and original retirement remain planned.
 
-### Planned video and audio conversion
+### Video and audio conversion (DD-097, DD-098, DD-100)
 
-- **DD-097** copies compatible video and audio streams. Incompatible video
-  uses H.264 with the medium preset and CRF 23. Incompatible audio uses AAC at
-  128 kbps.
-- **DD-098** retains FFmpeg automatic stream selection. Secondary audio tracks,
-  subtitles, and attachments may be omitted.
-- **DD-100** uses libmp3lame with VBR quality 0, input metadata mapping and
-  ID3v2.3 for MP3, and PCM S16LE at 44.1 kHz for WAV.
+`convert_video()` uses portable FFprobe to inspect the first reported codec
+name for each of video and audio. Missing audio is allowed. The compatibility
+lists come from the legacy converter.
+
+| Output | Video copy codecs | Audio copy codecs |
+| --- | --- | --- |
+| MP4 | `h264`, `h265`, `hevc`, `mpeg4`, `mpeg2video` | `aac`, `mp3`, `ac3` |
+| MKV | `h264`, `h265`, `hevc`, `vp8`, `vp9`, `av1`, `mpeg4`, `mpeg2video`, `theora` | `aac`, `mp3`, `ac3`, `dts`, `flac`, `vorbis`, `opus`, `pcm_s16le` |
+
+When both are compatible, FFmpeg uses stream copy with `+genpts+igndts` and
+`-avoid_negative_ts make_zero`. Otherwise it copies each compatible stream
+type and encodes incompatible video with `libx264`, `medium`, and CRF 23,
+or incompatible audio with AAC at 128 kbps. Selective re-encoding also uses
+`-avoid_negative_ts make_zero`. A failed command is reported without an
+automatic re-encoding retry. FFmpeg selects streams automatically, so
+additional audio tracks, subtitles, attachments, and other auxiliary streams
+may be omitted. Codec inspection and FFmpeg's automatic selection can refer
+to different streams in a multi-stream input.
+
+`convert_audio()` uses portable FFmpeg and works independently of photo and
+video settings. MP3 uses `libmp3lame` with VBR quality 0, input metadata
+mapping and ID3v2.3. WAV uses signed 16-bit little-endian PCM at 44.1 kHz,
+which can reduce the fidelity of higher-resolution sources. Other properties
+use FFmpeg's defaults.
+
+Both functions take a caller-owned staging directory and use the same result
+type as the photo converter. They use the existing portable tool validator
+and process runner. The runner launches without a shell or console window
+and stops and reaps the process on interruption or timeout. Codec inspection
+is bounded to 30 seconds and encoding to six hours. Before launching FFmpeg,
+the converter exclusively
+creates and pins the output file while permitting writes to that file. A
+successful result means FFmpeg exited successfully and wrote nonempty output.
+Output verification, installation, source retirement, and GUI wiring remain
+planned. [File safety](FILE_SAFETY.md#temporary-media-conversion)
 
 ## Deferred maintainability review
 

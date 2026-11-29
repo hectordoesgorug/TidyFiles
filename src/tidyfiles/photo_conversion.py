@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 from contextlib import ExitStack
-from dataclasses import dataclass
-from enum import StrEnum
 from pathlib import Path
 from typing import BinaryIO
 from uuid import uuid4
@@ -14,25 +12,13 @@ from PIL import Image, UnidentifiedImageError
 from tidyfiles.destination_observation import PathOccupancy, WindowsPathObserver
 from tidyfiles.image_support import ensure_heif_support
 from tidyfiles.repacker import REPACKER_OUTPUT_EXTENSIONS, RepackerOptions, repack_target_extension
+from tidyfiles.repacker import ConversionResult as PhotoConversionResult
+from tidyfiles.repacker import ConversionStatus as PhotoConversionStatus
 from tidyfiles.windows_cleanup import _set_disposition
 from tidyfiles.windows_rename import _open_parent, _open_relative, _raise_status
 from tidyfiles.windows_trash import _stream
 
 _OUTPUT_ACCESS = 0x10003  # DELETE, FILE_WRITE_DATA, FILE_READ_DATA
-
-
-class PhotoConversionStatus(StrEnum):
-    CONVERTED = "converted"
-    SKIPPED = "skipped"
-    FAILED = "failed"
-
-
-@dataclass(frozen=True, slots=True)
-class PhotoConversionResult:
-    status: PhotoConversionStatus
-    temporary_path: Path | None = None
-    detail: str = ""
-    cleanup_error: str | None = None
 
 
 def _encode_photo(image: Image.Image, output: BinaryIO, target_format: str) -> None:

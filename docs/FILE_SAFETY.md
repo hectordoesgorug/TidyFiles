@@ -403,7 +403,7 @@ If a canceled metadata reader exceeds the stop deadline, Purge and
 Deduplicate report the timeout and retain the pending exclusion evidence.
 Trash transfer begins only after the reader has stopped.
 
-## Temporary photo conversion
+## Temporary media conversion
 
 The standalone photo encoder opens the source read-only. It creates a new
 file through a verified staging directory handle in the application-owned
@@ -413,6 +413,16 @@ through the handle for the newly created file. If cleanup fails or cannot be
 confirmed, the result includes the temporary path and cleanup information.
 Successful conversion leaves a temporary output for the caller to verify.
 Final installation, original retirement, and journal integration are planned.
+
+The video and audio converters also open sources read-only and create a new
+output through a verified staging directory handle. They hold the directory
+chain and the exclusively created file open while FFmpeg runs. The reservation
+permits other handles to read and write while blocking deletion. FFmpeg's
+overwrite flag is scoped to that reserved path. After the subprocess stops,
+failed conversion cleanup checks that the path still identifies the created
+file and removes it through the existing identity-checked Windows cleanup.
+Unverifiable or failed cleanup reports the path and reason. Sources and
+unrelated files remain outside the cleanup scope.
 
 ## Planned safety components
 

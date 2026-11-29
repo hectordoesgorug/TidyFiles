@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import ntpath
 from dataclasses import dataclass
+from enum import StrEnum
+from pathlib import Path
 
 REPACKER_OUTPUT_EXTENSIONS = {
     "photo": {"JPEG": ".jpg", "PNG": ".png", "TIFF": ".tiff"},
@@ -19,6 +21,20 @@ _INPUT_EXTENSIONS = {
     "audio": {".mp3", ".wav", ".flac", ".aac", ".ogg", ".wma", ".m4a", ".opus", ".ape", ".alac"},
 }
 _FORMAT_ALIASES = {".jpeg": ".jpg", ".tif": ".tiff"}
+
+
+class ConversionStatus(StrEnum):
+    CONVERTED = "converted"
+    SKIPPED = "skipped"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True, slots=True)
+class ConversionResult:
+    status: ConversionStatus
+    temporary_path: Path | None = None
+    detail: str = ""
+    cleanup_error: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
