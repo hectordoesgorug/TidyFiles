@@ -26,7 +26,8 @@ session-only. Expression and file-specific errors are shown in the preview;
 Process uses the live filename preview as the review interface and runs fresh
 preflight before renaming. Duplicate checking includes exact exclusion and
 optional perceptual review. Integrity verification and Purge are available.
-Media repacking is planned.
+Repacker configuration and format eligibility are implemented. Conversion and
+Repacker controls are planned.
 The application is not production-ready.
 
 Use Ctrl+A in the table to select all rows and Delete to remove selected

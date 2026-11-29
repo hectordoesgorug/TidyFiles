@@ -13,15 +13,18 @@ from tidyfiles.config import (
     get_auto_clean_enabled,
     get_auto_clear_trash_on_exit,
     get_duplicate_preferences,
+    get_repacker_preferences,
     get_sorting_preferences,
     load_config,
     save_config,
     set_auto_clean_enabled,
     set_auto_clear_trash_on_exit,
     set_duplicate_preferences,
+    set_repacker_preferences,
     set_sorting_preferences,
 )
 from tidyfiles.duplicate_analysis import HashAlgorithm
+from tidyfiles.repacker import RepackerOptions, RepackerPreferences
 from tidyfiles.sorting import SortCriterion, SortDirection, SortPreferences
 
 
@@ -67,6 +70,70 @@ def test_invalid_duplicate_settings_are_reported(key, value, tmp_path):
     config["global_settings"][key] = value
     with pytest.raises(ConfigError):
         save_config(tmp_path / "config.json", config)
+
+
+def test_repacker_defaults_for_fresh_and_existing_config(tmp_path: Path) -> None:
+    path = tmp_path / "config.json"
+    expected = RepackerPreferences(
+        RepackerOptions(False, 4, "JPEG"),
+        RepackerOptions(False, 4, "MP4"),
+        RepackerOptions(False, 4, "MP3"),
+    )
+    assert get_repacker_preferences(load_config(path)) == expected
+    assert load_config(path)["global_settings"]["video_parallel"] == 4
+
+    previous = json.dumps({"schema_version": 1, "global_settings": {}, "profiles": {}})
+    path.write_text(previous, encoding="utf-8")
+    assert get_repacker_preferences(load_config(path)) == expected
+    assert path.read_text(encoding="utf-8") == previous
+
+
+def test_repacker_preferences_round_trip_preserves_other_settings(tmp_path: Path) -> None:
+    path = tmp_path / "config.json"
+    config = default_config()
+    config["global_settings"].update(pre_verify=True, appearance_mode="Dark")
+    config["profiles"]["Photos"] = {"format": "<Name>"}
+    chosen = RepackerPreferences(
+        RepackerOptions(True, 1, "TIFF"),
+        RepackerOptions(False, 8, "MKV"),
+        RepackerOptions(True, 3, "WAV"),
+    )
+    set_repacker_preferences(config, chosen)
+    save_config(path, config)
+
+    loaded = load_config(path)
+    assert get_repacker_preferences(loaded) == chosen
+    assert loaded["global_settings"]["pre_verify"] is True
+    assert loaded["global_settings"]["appearance_mode"] == "Dark"
+    assert loaded["profiles"] == {"Photos": {"format": "<Name>"}}
+
+
+@pytest.mark.parametrize("category", ["photo", "video", "audio"])
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("enabled", 1), ("parallel", True), ("parallel", 4.0), ("parallel", 0), ("parallel", 9),
+        ("format", []), ("format", "mp4"), ("format", "GIF"),
+    ],
+)
+def test_invalid_repacker_settings_preserve_config(category, field, value, tmp_path):
+    path = tmp_path / "config.json"
+    config = default_config()
+    save_config(path, config)
+    previous = path.read_bytes()
+    key = f"{category}_{field}"
+    config["global_settings"][key] = value
+    with pytest.raises(ConfigError, match=key):
+        save_config(path, config)
+    assert path.read_bytes() == previous
+
+    damaged = json.dumps(config)
+    path.write_text(damaged, encoding="utf-8")
+    with pytest.raises(ConfigError, match=key):
+        load_config(path)
+    with pytest.raises(ConfigError, match=key):
+        save_config(path, default_config())
+    assert path.read_text(encoding="utf-8") == damaged
 
 
 def test_missing_file_returns_defaults_with_cleanup_disabled(tmp_path: Path) -> None:

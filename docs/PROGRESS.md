@@ -2,7 +2,7 @@
 
 ## Current status
 
-M0 through M3 are complete. The application opens with an empty collection.
+M0 through M4 are complete. The application opens with an empty collection.
 The M1 parser, evaluator, extension resolution, and pure filename validation
 include M1-D.12's DD-061 parser diagnostic correction. They remain
 pure filename-engine components; M2-D and M2-E4 connect them to read-only
@@ -12,7 +12,8 @@ analysis, and M4-B connects processing exclusions, the Duplicate Finder view,
 and explicit Deduplicate. M4-C adds the perceptual engine and portable
 media-tool settings. M4-D connects probable duplicate review and progressive
 media columns to import. M4-E connects integrity verification and explicit
-Purge. Media repacking remains pending.
+Purge. M5-A adds persistent Repacker preferences and read-only format eligibility.
+Conversion, execution, previews, and Repacker controls remain planned.
 See `docs/FILENAME_ENGINE_COVERAGE.md` for the decision-by-decision audit and
 historical verification record.
 
@@ -58,7 +59,7 @@ startup recovery notices, and managed Trash cleanup.
 | M3-E | Complete | Standalone recoverable deletion, guarded cross-volume copying, and managed Trash discovery exclusions. |
 | M3-F | Complete | Read-only recovery observations, overlap guards, temporary artifact cleanup, Auto-clean, and guarded managed Trash clearing (DD-087). |
 | M3-G | Complete | Confirmed Bulk Rename execution, startup recovery notice, Auto-clean, manual Trash clearing, and normal-exit Auto-Clear Trash. |
-| M4 | In progress | Duplicate analysis and verification. |
+| M4 | Complete | Duplicate analysis and verification. Owner acceptance and Windows CI passed. |
 | M4-A | Implemented | Read-only exact duplicate detection, deterministic keepers, and session-scoped evidence. |
 | M4-B | Implemented | Import-time exact duplicate exclusion, flat review, and explicit managed Trash transfer. |
 | M4-C | Implemented | Perceptual hashing, probable grouping, and portable media dependencies. |
@@ -67,7 +68,8 @@ startup recovery notices, and managed Trash cleanup.
 | M4-E1 | Implemented | Persistent Files Excluded review with independent Purge and Deduplicate transfers. |
 | M4-F | Implemented | Audio integrity verification, DD-094 file categorization, and test type narrowing. |
 | M4-F1 | Implemented | DD-095 Import Issues filtering for confirmed Pre-verify corruption. |
-| M5 | Planned | Media repacking and external-tool integration. |
+| M5 | In progress | Media repacking and external-tool integration. |
+| M5-A | Implemented | Schema-v1 Repacker preferences, format eligibility, and per-file extension selection (DD-096). |
 | M6 | Planned | Complete GUI workflows, settings, profiles, shortcuts, themes, and persistent layout. |
 | M6.1 | Planned | Targeted maintainability review after M6 and before M7. Use implemented features and their dependencies to determine which changes are justified. |
 | M6.2 | Planned | Public documentation sanitization and repository audit after M6.1 and before M7; required before the first stable v1.0.0 release. |
@@ -1242,6 +1244,42 @@ Local Windows verification on Python 3.13.17 passed all 813 tests, including
 20 focused GUI cases and 98 focused service regressions. Ruff, compileall,
 pip check, and Git whitespace checks passed. The live VS Code workspace
 showed zero Problems with Pylance active and Basic mode configured.
+
+## M4 closure
+
+On November 29, 2026, the owner confirmed all six outstanding acceptance
+checks. The mixed dataset yielded five corrupted files, three exact duplicate
+exclusions, and 92 processing entries before perceptual removal. The owner
+also confirmed DD-095 corruption reporting, Import Issues visibility,
+independent Purge and Deduplicate actions within Files Excluded, DD-094
+file-type sorting, and zero VS Code Problems with Pylance Basic enabled.
+
+Windows CI passed on `0a55f8e` in
+[run 46083739850](https://github.com/hectordoesgorug/TidyFiles/actions/runs/46083739850).
+The preceding local full-suite baseline was 813 passing tests. These results
+establish the M4 baseline before M5-A changes.
+
+## M5-A — Repacker configuration and format eligibility
+
+The existing schema-v1 configuration stores independent photo, video, and
+audio Repacker choices. Each category defaults off with four workers. The
+default output formats are JPEG, MP4, and MP3, respectively. Missing keys in
+existing configurations use these defaults. Unsupported values produce a
+configuration error through the existing loader and atomic save path.
+
+The read-only Repacker evaluator implements DD-096 and exposes the original
+stem, source extension, intended output extension, and eligibility for each
+file. The existing filename evaluator can use these values for DD-057 and
+DD-067 extension resolution. Standalone names retain the original stem.
+[Repacker architecture and format matrix](ARCHITECTURE.md#repacker-configuration-and-format-eligibility)
+
+Conversion engines, safe output installation and source retention, and the
+standalone and combined preview and processing workflows remain planned.
+
+M5-A local Windows verification on Python 3.13.17 passed 174 focused tests
+and all 858 tests in the full suite. Ruff, compileall, pip check, and Git
+whitespace checks passed. Live VS Code Problems could not be verified because
+the Windows automation connection was unavailable.
 
 ## M6.1 — Targeted maintainability review
 

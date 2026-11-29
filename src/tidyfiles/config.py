@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from tidyfiles.duplicate_analysis import HashAlgorithm
+from tidyfiles.repacker import REPACKER_OUTPUT_EXTENSIONS, RepackerOptions, RepackerPreferences
 from tidyfiles.sorting import SortCriterion, SortDirection, SortPreferences
 
 SCHEMA_VERSION = 1
@@ -29,6 +30,15 @@ _DEFAULT_CONFIG: dict[str, Any] = {
         "phash_threshold": 80,
         "pre_verify": False,
         "post_verify": False,
+        "photo_enabled": False,
+        "photo_parallel": 4,
+        "photo_format": "JPEG",
+        "video_enabled": False,
+        "video_parallel": 4,
+        "video_format": "MP4",
+        "audio_enabled": False,
+        "audio_parallel": 4,
+        "audio_format": "MP3",
     },
     "profiles": {},
 }
@@ -79,6 +89,41 @@ def set_duplicate_preferences(
     )
 
 
+def get_repacker_preferences(config: dict[str, Any]) -> RepackerPreferences:
+    """Return validated Repacker preferences, defaulting fields absent in older configs."""
+    settings = config["global_settings"]
+    defaults = _DEFAULT_CONFIG["global_settings"]
+
+    def read_options(category: str) -> RepackerOptions:
+        enabled_key = f"{category}_enabled"
+        workers_key = f"{category}_parallel"
+        format_key = f"{category}_format"
+        enabled = settings.get(enabled_key, defaults[enabled_key])
+        workers = settings.get(workers_key, defaults[workers_key])
+        output_format = settings.get(format_key, defaults[format_key])
+        if type(enabled) is not bool:
+            raise ConfigError(f"Repacker {enabled_key} must be a boolean.")
+        if type(workers) is not int or not 1 <= workers <= 8:
+            raise ConfigError(f"Repacker {workers_key} must be an integer from 1 to 8.")
+        formats = REPACKER_OUTPUT_EXTENSIONS[category]
+        if not isinstance(output_format, str) or output_format not in formats:
+            raise ConfigError(f"Repacker {format_key} must be one of {', '.join(formats)}.")
+        return RepackerOptions(enabled, workers, output_format)
+
+    return RepackerPreferences(read_options("photo"), read_options("video"), read_options("audio"))
+
+
+def set_repacker_preferences(config: dict[str, Any], preferences: RepackerPreferences) -> None:
+    """Set Repacker choices in a config before saving it."""
+    settings = config["global_settings"]
+    for category, options in (
+        ("photo", preferences.photo), ("video", preferences.video), ("audio", preferences.audio)
+    ):
+        settings[f"{category}_enabled"] = options.enabled
+        settings[f"{category}_parallel"] = options.workers
+        settings[f"{category}_format"] = options.output_format
+
+
 def default_config() -> dict[str, Any]:
     """Return a fresh default configuration."""
     return deepcopy(_DEFAULT_CONFIG)
@@ -95,6 +140,7 @@ def _validate_config(config: Any) -> dict[str, Any]:
     if not isinstance(config.get("global_settings"), dict):
         raise ConfigError("Configuration global_settings must be an object.")
     get_duplicate_preferences(config)
+    get_repacker_preferences(config)
     if any(
         key in config["global_settings"] and type(config["global_settings"][key]) is not bool
         for key in ("auto_clean", "auto_clear_trash_on_exit")

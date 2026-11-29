@@ -68,6 +68,7 @@ not implemented.
 | `src/tidyfiles/media_metadata.py` | Background media cell values and review thumbnail preparation, with source observation checks. |
 | `src/tidyfiles/probable_dialog.py` | Modal group review, checkbox controls, and routing of the user's choice. |
 | `src/tidyfiles/media_tools.py` | Portable FFmpeg and FFprobe resolution, bounded subprocesses, and explicitly authorized import. |
+| `src/tidyfiles/repacker.py` | Repacker preferences and pure per-file format eligibility and output naming. |
 | `src/tidyfiles/transaction_record.py` | Versioned transaction records, Windows identity encoding, and finalization evidence validation. |
 | `src/tidyfiles/transaction_journal.py` | Pinned journal sessions, atomic persistence, the independent recovery locator, read-only discovery, and explicitly authorized recovery-record dismissal. |
 | `src/tidyfiles/recovery.py` | Read-only current recovery observations and path/identity overlap protection for modifying services. |
@@ -708,10 +709,6 @@ desktop.
 `.github/workflows/ci.yml` runs on `windows-latest`, sets up Python 3.13,
 installs `.[dev]`, then runs Ruff and pytest. It does not run `compileall`.
 
-## Planned components
-
-Media repacking is a future component.
-
 ## Perceptual analysis and portable media tools
 
 `PerceptualAnalyzer.analyze()` accepts the remaining finalized processing
@@ -790,6 +787,64 @@ Other files get a read of up to 512 bytes. The outcomes are Verified, Corrupted,
 Unsupported, Inaccessible, and Incomplete. Only a recognized structural
 defect, recognized decoding damage, or missing mandatory data in a known
 format can produce Purge evidence.
+
+## Repacker configuration and format eligibility
+
+Schema-v1 `global_settings` stores `photo_enabled`, `photo_parallel`, and
+`photo_format`, and the corresponding `video_*` and `audio_*` keys. Each
+category defaults to disabled with four workers and accepts integer worker
+counts from 1 through 8. The table gives the accepted output setting values
+and canonical extensions, with each category's default listed first. Existing
+configs missing any of these keys use the same defaults. Configuration loading
+and saving retain the existing validation and atomic persistence.
+
+| Category | Candidate input extensions | Output formats and extensions |
+| --- | --- | --- |
+| Photo | `.jpg`, `.jpeg`, `.png`, `.bmp`, `.tif`, `.tiff`, `.webp`, `.raw`, `.heic` | JPEG `.jpg`, PNG `.png`, TIFF `.tiff` |
+| Video | `.mp4`, `.avi`, `.mov`, `.wmv`, `.flv`, `.webm`, `.mkv`, `.m4v`, `.3gp`, `.mpg`, `.mpeg`, `.ogv`, `.ts` | MP4 `.mp4`, MKV `.mkv` |
+| Audio | `.mp3`, `.wav`, `.flac`, `.aac`, `.ogg`, `.wma`, `.m4a`, `.opus`, `.ape`, `.alac` | MP3 `.mp3`, WAV `.wav` |
+
+**DD-096** makes extension-based eligibility common to filtering, previews,
+and subsequent execution. A candidate requires conversion when its category
+is enabled and its extension differs from the selected format. Matching is
+case-insensitive. JPG and JPEG are equivalent, as are TIF and TIFF. MPG and
+MPEG require conversion to MP4. GIF is outside the matrix. Equivalent files
+retain their original extension spelling. Converted names use the canonical
+target extension.
+
+`evaluate_repacking()` returns the original stem, source and intended output
+extensions, and whether conversion is required. For standalone Repacker it
+provides a filename candidate with the original stem and no rename expression.
+For combined Rename + Repack, the per-file values fit the existing filename
+evaluator: terminal `.<Ext>` uses the intended output extension and embedded
+`<Ext>` uses the source extension (DD-057 and DD-067). Files that keep their
+format follow the existing rename extension rules. Mode wiring and preview
+integration remain planned.
+
+Eligibility depends only on the filename and preferences. HEIC decoding
+depends on pillow-heif support, and `.raw` is a legacy candidate with
+decoder-dependent coverage. Video and audio conversion will use the existing
+DD-090 portable tool resolution and bounded execution. Users supply FFmpeg and
+FFprobe in the development application directory or beside `TidyFiles.exe` in
+a frozen installation. No tools are searched on PATH, downloaded, installed,
+bundled, or redistributed. The resolver checks tool availability without
+requiring a specific build version. Unrelated features remain available when
+tools are missing, and missing tools provide no evidence of corruption.
+
+### Approved conversion behavior
+
+These decisions apply to the planned conversion engines.
+
+- **DD-097** copies compatible video and audio streams. Incompatible video
+  uses H.264 with the medium preset and CRF 23. Incompatible audio uses AAC at
+  128 kbps.
+- **DD-098** retains FFmpeg automatic stream selection. Secondary audio tracks,
+  subtitles, and attachments may be omitted.
+- **DD-099** retains legacy image-mode handling, JPEG quality 95 with white
+  compositing for transparency, PNG optimization, and TIFF LZW compression.
+  Metadata and additional frames may be omitted.
+- **DD-100** uses libmp3lame with VBR quality 0, input metadata mapping and
+  ID3v2.3 for MP3, and PCM S16LE at 44.1 kHz for WAV.
 
 ## Deferred maintainability review
 
