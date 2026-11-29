@@ -15,12 +15,12 @@ from uuid import UUID
 
 import imagehash
 from PIL import Image
-from pillow_heif import register_heif_opener
 
 from tidyfiles.collection import CollectionEntry, CollectionSnapshot
 from tidyfiles.config import PERCEPTUAL_THRESHOLDS, DuplicatePreferences
 from tidyfiles.destination_observation import PathObservation, WindowsPathObserver
 from tidyfiles.duplicate_analysis import _FileFailure, _observe, _read_source, _Source
+from tidyfiles.image_support import ensure_heif_support
 from tidyfiles.media_tools import MediaCancelled, MediaToolError, MediaTools, run_media_command
 
 _IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".tiff", ".webp", ".raw", ".heic"}
@@ -276,7 +276,7 @@ class PerceptualAnalyzer:
             in _IMAGE_EXTENSIONS | _VIDEO_EXTENSIONS
         ]
         if any(entry.source_extension.casefold() == ".heic" for entry, _ in entries):
-            register_heif_opener()
+            ensure_heif_support()
         verified_tools = tools if tools is not None and tools.is_current() else None
         observer = WindowsPathObserver(self._managed_paths, capture_identity=True)
         prior = self._cache if snapshot.collection_id == self._collection_id else {}

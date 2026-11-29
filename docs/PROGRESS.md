@@ -13,7 +13,8 @@ and explicit Deduplicate. M4-C adds the perceptual engine and portable
 media-tool settings. M4-D connects probable duplicate review and progressive
 media columns to import. M4-E connects integrity verification and explicit
 Purge. M5-A adds persistent Repacker preferences and read-only format eligibility.
-Conversion, execution, previews, and Repacker controls remain planned.
+M5-B adds standalone photo encoding to temporary outputs. Video and audio
+conversion, execution, previews, and Repacker controls remain planned.
 See `docs/FILENAME_ENGINE_COVERAGE.md` for the decision-by-decision audit and
 historical verification record.
 
@@ -70,6 +71,7 @@ startup recovery notices, and managed Trash cleanup.
 | M4-F1 | Implemented | DD-095 Import Issues filtering for confirmed Pre-verify corruption. |
 | M5 | In progress | Media repacking and external-tool integration. |
 | M5-A | Implemented | Schema-v1 Repacker preferences, format eligibility, and per-file extension selection (DD-096). |
+| M5-B | Implemented | Pillow photo conversion to owned temporary outputs (DD-099). |
 | M6 | Planned | Complete GUI workflows, settings, profiles, shortcuts, themes, and persistent layout. |
 | M6.1 | Planned | Targeted maintainability review after M6 and before M7. Use implemented features and their dependencies to determine which changes are justified. |
 | M6.2 | Planned | Public documentation sanitization and repository audit after M6.1 and before M7; required before the first stable v1.0.0 release. |
@@ -1280,6 +1282,26 @@ M5-A local Windows verification on Python 3.13.17 passed 174 focused tests
 and all 858 tests in the full suite. Ruff, compileall, pip check, and Git
 whitespace checks passed. Live VS Code Problems could not be verified because
 the Windows automation connection was unavailable.
+
+## M5-B — Photo conversion engine
+
+The GUI-independent photo converter uses DD-096 for eligibility and canonical
+suffixes, shares HEIF decoder registration with the existing media services,
+and implements DD-099's JPEG, PNG, and TIFF parameters. It opens sources
+read-only and encodes one frame into an exclusive file in the caller's
+application-owned staging directory. It reports failed encoding and cleanup
+separately. Pillow determines decoder coverage, including for legacy RAW
+candidates. The converter preserves the decoded dimensions. Embedded metadata
+and additional frames may be omitted.
+
+Video and audio conversion, verified installation, source retirement, and
+the desktop Repacker workflows remain planned.
+
+M5-B local Windows verification on Python 3.13.17 passed 176 focused tests,
+all 901 tests in the full suite, and 11 opt-in real-media integration tests.
+Ruff, compileall, pip check, and Git whitespace checks passed. Live Pylance
+Basic diagnostics were unavailable because the Windows automation connection
+could not be established.
 
 ## M6.1 — Targeted maintainability review
 

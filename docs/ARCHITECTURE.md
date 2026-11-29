@@ -69,6 +69,8 @@ not implemented.
 | `src/tidyfiles/probable_dialog.py` | Modal group review, checkbox controls, and routing of the user's choice. |
 | `src/tidyfiles/media_tools.py` | Portable FFmpeg and FFprobe resolution, bounded subprocesses, and explicitly authorized import. |
 | `src/tidyfiles/repacker.py` | Repacker preferences and pure per-file format eligibility and output naming. |
+| `src/tidyfiles/photo_conversion.py` | Single-file Pillow encoding to an exclusive temporary output, with per-attempt cleanup. |
+| `src/tidyfiles/image_support.py` | Shared on-demand HEIF decoder registration for image consumers. |
 | `src/tidyfiles/transaction_record.py` | Versioned transaction records, Windows identity encoding, and finalization evidence validation. |
 | `src/tidyfiles/transaction_journal.py` | Pinned journal sessions, atomic persistence, the independent recovery locator, read-only discovery, and explicitly authorized recovery-record dismissal. |
 | `src/tidyfiles/recovery.py` | Read-only current recovery observations and path/identity overlap protection for modifying services. |
@@ -831,18 +833,34 @@ bundled, or redistributed. The resolver checks tool availability without
 requiring a specific build version. Unrelated features remain available when
 tools are missing, and missing tools provide no evidence of corruption.
 
-### Approved conversion behavior
+### Photo conversion (DD-099)
 
-These decisions apply to the planned conversion engines.
+`convert_photo()` uses the DD-096 photo matrix and the selected photo Repacker
+settings. It reads one source and returns a converted, skipped, or failed
+result. JPEG uses quality 95, keeps opaque RGB or grayscale modes, composites
+detected transparency onto white, and converts other modes to RGB. PNG uses
+optimization and TIFF uses LZW compression. Both use Pillow's supported modes
+and transparency handling. The converter uses the decoder's dimensions and
+orientation with no additional image transformations. Only the opened image
+frame is written. Metadata and additional frames can be omitted.
+
+HEIC uses the same on-demand HEIF plugin registration as verification, media
+metadata, and perceptual hashing. RAW remains dependent on Pillow decoding.
+The caller provides an existing application-owned staging directory. The
+converter pins the staging parent, creates one exclusively named temporary
+file with the canonical suffix, and writes through the created handle. A
+failed write requests removal through that same handle. The result includes
+cleanup errors and the artifact path when cleanup cannot be confirmed.
+Conversion success means the temporary file was written and closed. Output
+verification, final installation, and original retirement remain planned.
+
+### Planned video and audio conversion
 
 - **DD-097** copies compatible video and audio streams. Incompatible video
   uses H.264 with the medium preset and CRF 23. Incompatible audio uses AAC at
   128 kbps.
 - **DD-098** retains FFmpeg automatic stream selection. Secondary audio tracks,
   subtitles, and attachments may be omitted.
-- **DD-099** retains legacy image-mode handling, JPEG quality 95 with white
-  compositing for transparency, PNG optimization, and TIFF LZW compression.
-  Metadata and additional frames may be omitted.
 - **DD-100** uses libmp3lame with VBR quality 0, input metadata mapping and
   ID3v2.3 for MP3, and PCM S16LE at 44.1 kHz for WAV.
 

@@ -11,11 +11,11 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from PIL import Image
-from pillow_heif import register_heif_opener
 
 from tidyfiles.collection import CollectionEntry
 from tidyfiles.destination_observation import PathObservation, WindowsPathObserver
 from tidyfiles.duplicate_analysis import _FileFailure, _observe, _read_source
+from tidyfiles.image_support import ensure_heif_support
 from tidyfiles.media_tools import MediaTool, run_media_command
 
 UNAVAILABLE = "— (unavailable)"
@@ -85,7 +85,7 @@ class MediaMetadataProbe:
         observer = WindowsPathObserver(self._managed, capture_identity=True)
         current: dict[UUID, tuple[PathObservation, MediaTool | None, MediaCells]] = {}
         if any(entry.source_extension.casefold() in {".heic", ".heif"} for entry in entries):
-            register_heif_opener()
+            ensure_heif_support()
         for entry in entries:
             if cancelled():
                 return

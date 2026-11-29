@@ -403,6 +403,17 @@ If a canceled metadata reader exceeds the stop deadline, Purge and
 Deduplicate report the timeout and retain the pending exclusion evidence.
 Trash transfer begins only after the reader has stopped.
 
+## Temporary photo conversion
+
+The standalone photo encoder opens the source read-only. It creates a new
+file through a verified staging directory handle in the application-owned
+directory supplied by the caller. Exclusive creation protects existing names
+even if they appear after inspection. A failed encode requests removal
+through the handle for the newly created file. If cleanup fails or cannot be
+confirmed, the result includes the temporary path and cleanup information.
+Successful conversion leaves a temporary output for the caller to verify.
+Final installation, original retirement, and journal integration are planned.
+
 ## Planned safety components
 
 The following remain unimplemented:

@@ -54,14 +54,20 @@ class RepackEligibility:
 def evaluate_repacking(filename: str, preferences: RepackerPreferences) -> RepackEligibility:
     """Evaluate a filename component with validated settings, without opening any files."""
     stem, source_extension = ntpath.splitext(filename)
-    extension = source_extension.casefold()
     output_extension = source_extension
     for category, options in (
         ("photo", preferences.photo), ("video", preferences.video), ("audio", preferences.audio)
     ):
-        if options.enabled and extension in _INPUT_EXTENSIONS[category]:
-            target = REPACKER_OUTPUT_EXTENSIONS[category][options.output_format]
-            if _FORMAT_ALIASES.get(extension, extension) != target:
-                output_extension = target
+        if (target := repack_target_extension(source_extension, category, options)) is not None:
+            output_extension = target
             break
     return RepackEligibility(stem, source_extension, output_extension)
+
+
+def repack_target_extension(extension: str, category: str, options: RepackerOptions) -> str | None:
+    """Return the canonical extension only if this category requires conversion."""
+    extension = extension.casefold()
+    if not options.enabled or extension not in _INPUT_EXTENSIONS[category]:
+        return None
+    target = REPACKER_OUTPUT_EXTENSIONS[category][options.output_format]
+    return target if _FORMAT_ALIASES.get(extension, extension) != target else None

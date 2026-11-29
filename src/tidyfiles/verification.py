@@ -13,11 +13,11 @@ from typing import BinaryIO
 from uuid import UUID
 
 from PIL import Image, UnidentifiedImageError
-from pillow_heif import register_heif_opener
 
 from tidyfiles.collection import CollectionEntry, ExcludedCorruption
 from tidyfiles.destination_observation import PathObservation, WindowsPathObserver
 from tidyfiles.duplicate_analysis import _FileFailure, _observe, _read_source
+from tidyfiles.image_support import ensure_heif_support
 from tidyfiles.media_tools import MediaCancelled, MediaTool, MediaToolError, run_media_command
 from tidyfiles.perceptual_analysis import _IMAGE_EXTENSIONS, _VIDEO_EXTENSIONS
 from tidyfiles.sorting import _AUDIO_EXTENSIONS
@@ -225,7 +225,7 @@ class IntegrityVerifier:
         expected: Mapping[UUID, PathObservation] | None = None,
     ) -> tuple[VerificationResult, ...]:
         if any(entry.source_extension.casefold() in {".heic", ".heif"} for entry in entries):
-            register_heif_opener()
+            ensure_heif_support()
         Image.init()
         results = []
         observations = expected or {}
