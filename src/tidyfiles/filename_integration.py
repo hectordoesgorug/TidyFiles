@@ -33,6 +33,7 @@ from tidyfiles.filename_format import (
     parse_format,
 )
 from tidyfiles.filename_validation import FilenameValidationError
+from tidyfiles.repacker import RepackerPreferences, evaluate_repacking
 
 _REPARSE_POINT = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
 _COUNT_KINDS = {TokenKind.NUM_FILES, TokenKind.NUM_DIRS}
@@ -75,6 +76,7 @@ class EvaluationSettings:
     mode: EvaluationMode = EvaluationMode.BULK_RENAME
     intended_output_extension: str | None = None
     max_component_length: int = 255
+    repacker_preferences: RepackerPreferences | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.mode, EvaluationMode):
@@ -643,6 +645,12 @@ def evaluate_collection(
                     required_tokens=required_tokens,
                 )
             )
+        output_extension = settings.intended_output_extension
+        is_conversion = settings.is_conversion
+        if settings.repacker_preferences is not None:
+            eligibility = evaluate_repacking(entry.original_filename, settings.repacker_preferences)
+            output_extension = eligibility.intended_output_extension
+            is_conversion = eligibility.requires_repacking
         contexts.append(
             FileEvaluationContext(
                 original_stem=entry.original_stem,
@@ -658,9 +666,9 @@ def evaluate_collection(
                 ),
                 source_extension=entry.source_extension,
                 intended_output_extension=(
-                    settings.intended_output_extension if settings.is_conversion else None
+                    output_extension if is_conversion else None
                 ),
-                is_conversion=settings.is_conversion,
+                is_conversion=is_conversion,
             )
         )
         if index % 256 == 0 or index == total_entries:

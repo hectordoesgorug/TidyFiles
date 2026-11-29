@@ -71,7 +71,7 @@ not implemented.
 | `src/tidyfiles/repacker.py` | Repacker preferences and pure per-file format eligibility and output naming. |
 | `src/tidyfiles/photo_conversion.py` | Single-file Pillow encoding to an exclusive temporary output, with per-attempt cleanup. |
 | `src/tidyfiles/media_conversion.py` | Single-file FFmpeg video and audio conversion to reserved temporary outputs. |
-| `src/tidyfiles/repack_executor.py` | Standalone batch planning, mandatory output verification, journaled installation and source retirement, and recovery. |
+| `src/tidyfiles/repack_executor.py` | Standalone destination planning and combined execution of reviewed plans, mandatory output verification, journaled installation and source retirement, and recovery. |
 | `src/tidyfiles/image_support.py` | Shared on-demand HEIF decoder registration for image consumers. |
 | `src/tidyfiles/transaction_record.py` | Versioned transaction records, Windows identity encoding, and finalization evidence validation. |
 | `src/tidyfiles/transaction_journal.py` | Pinned journal sessions, atomic persistence, the independent recovery locator, read-only discovery, and explicitly authorized recovery-record dismissal. |
@@ -376,10 +376,10 @@ problem-row IDs avoid repeated full-row reads when clearing results. Identical
 selection restoration and already-applied preview clearing are skipped.
 
 The common status and progress area reports evaluation and processing stages.
-Process is enabled only for the current valid Bulk Rename evaluation. It opens
+In Bulk Rename, Process is enabled only for the current valid evaluation. It opens
 background destination planning and fresh preflight, then runs the journaled
 rename executor when a conflict-free plan passes unchanged. Exceptional plans
-require review. Repack remains disabled.
+require review. Standalone Repacker uses its own eligibility-based preview.
 
 An evaluation marked valid establishes that the filename expression was
 evaluated and each filename component passed validation. Destination planning,
@@ -406,9 +406,9 @@ entry IDs.
 Bulk Rename uses the current source parent. Single Folder uses the entry's
 first-established import root independently of other roots. Add Files already
 records the immediate parent as its root. Both modes use the engine's validated
-filename verbatim, including sanitization and the evaluated extension. An
-evaluation with a Repacker output extension can describe a path, while future
-conversion and original retention have their own execution requirements.
+filename verbatim, including sanitization and the evaluated extension. A
+combined operation uses the same planner and preflight with the per-file
+Repacker extension already applied to the candidate.
 
 The planner indexes source and destination keys and tracks edges from each
 operation to an occupant that must move. All rows targeting one path conflict,
@@ -640,9 +640,9 @@ explicit acknowledgment. Filename-format errors block the complete batch.
 Preflight and the journaled Windows rename executor run outside Tk. Preparation
 can be canceled; active modification cannot. Conflicting collection and
 destination controls are disabled during processing, and normal close waits
-until filesystem changes finish. Successfully renamed and unchanged entries
-leave the working collection. Failed and excluded entries remain, with verified
-paths and diagnostics refreshed where available. Auto-clean receives the
+until filesystem changes finish. In rename-only batches, successfully renamed
+and unchanged entries leave the working collection. Failed and excluded entries
+remain, with verified paths and diagnostics refreshed where available. Auto-clean receives the
 original snapshot and successful output paths and runs only after complete
 success. During modification, the status area reports completed files and
 elapsed time, then estimates remaining time from measured progress. Failure
@@ -654,7 +654,7 @@ recovery-record dismissal, manual Trash clearing, and the independent
 Auto-Clear Trash setting for normal exit. Settings windows are raised and
 deiconified when opened or reused. A delayed visibility restore handles the
 temporary withdrawal used by CustomTkinter's Windows titlebar update.
-The Repacker processing control remains disabled.
+Standalone Repacker shares these processing and recovery controls.
 
 ## Exact duplicate analysis
 
@@ -822,8 +822,10 @@ provides a filename candidate with the original stem and no rename expression.
 For combined Rename + Repack, the per-file values fit the existing filename
 evaluator: terminal `.<Ext>` uses the intended output extension and embedded
 `<Ext>` uses the source extension (DD-057 and DD-067). Files that keep their
-format follow the existing rename extension rules. Mode wiring and preview
-integration remain planned.
+format follow the existing rename extension rules. The Bulk Rename preview
+binds the Repacker preferences to the evaluation request. Changing those
+preferences refreshes the preview. The standalone table uses the eligibility
+result directly.
 
 Eligibility depends only on the filename and preferences. HEIC decoding
 depends on pillow-heif support, and `.raw` is a legacy candidate with
@@ -929,9 +931,56 @@ Recovery reobserves recorded paths and identities. It restores a protected
 original when the source path is vacant and installation failed, or reverifies
 an installed output before completing a pending retirement. Uncertain paths
 and damaged or unrecorded artifacts remain available for inspection.
-Recovery is callable through the service. Desktop startup still only displays
-recovery information. Combined processing, cross-volume destinations, and
-desktop Repacker controls remain planned.
+Desktop startup displays recovery information. The existing recovery dialog
+can retry a selected unresolved Repacker journal through the service and
+prevents clearing that record while it remains unresolved.
+
+### Standalone Repacker desktop workflow
+
+Settings persist the three category switches, worker counts and output
+formats immediately. Closing Settings leaves applied values in place. A
+failed save restores the prior choices. The Repacker tab filters the existing
+shared collection using DD-096 and displays the planned original stem and
+canonical suffix. Sorting applies to the full collection. Manual movement
+changes the order of visible entries within their existing slots. The filter
+does not affect import, duplicate analysis, or metadata collection.
+
+Repack uses the displayed scope after import and duplicate review complete.
+Its planning and recheck use the same backend observations as execution.
+An unchanged conflict-free plan goes straight to processing. Changed plans
+and collision-only subsets use the existing review dialog. The processing
+queue reports category progress and final per-file results on the Tk thread.
+Cancellation is available during preparation. Normal close and competing
+modifying operations are blocked during critical work.
+
+Installed paths update the shared entries and refresh file identities, sizes,
+and media metadata. Optional Post-verify uses those final paths before
+Auto-clean. With Auto-clean enabled, the list clears only installed entries.
+The filesystem cleanup service still requires a complete successful batch
+and explicit folder roots. Failed and unresolved entries remain in the
+collection.
+
+### Combined Rename + Repack
+
+Bulk Rename uses the same reviewed destination plan for conversion and ordinary
+renames. The preflight retains the original observations, final filenames,
+destination observations, and dependency groups. Each Single Folder root is
+planned independently. The destination rules allow same-volume placement.
+
+Repacker processes photo, video, and audio preparation in order with the
+existing worker limits. It verifies and journals owned temporary outputs before
+the installation phase. The reviewed dependency order determines which
+sources must move first. In a swap or cycle, original directory entries are
+staged before the group installs its final files. Rename-only entries keep the
+original file identity. Converted outputs move from temporary staging directly
+to the final path. Independent groups can finish after a conversion fails.
+
+One modifying job holds the DD-086 journal across conversion, rename and
+installation. Mixed journals carry an optional combined marker and record both
+original and converted identities as applicable. The same recovery retry
+rechecks actual paths and identities. Post-verify and Auto-clean use the final
+paths from verified results. Collection reconciliation keeps stable entry IDs
+and invalidates media cells for paths and identities that changed.
 
 ## Deferred maintainability review
 

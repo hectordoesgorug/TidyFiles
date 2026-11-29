@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import logging
 import mimetypes
 import os
@@ -32,6 +33,8 @@ from tidyfiles.cleanup import (
 from tidyfiles.collection import (
     CollectionEntry,
     CollectionSnapshot,
+    FileMetadataSnapshot,
+    FileSystemIdentitySnapshot,
     ImportSessionSnapshot,
     ImportSessionState,
     OrderingMode,
@@ -47,14 +50,16 @@ from tidyfiles.config import (
     get_auto_clean_enabled,
     get_auto_clear_trash_on_exit,
     get_duplicate_preferences,
+    get_repacker_preferences,
     get_sorting_preferences,
     save_config,
     set_auto_clean_enabled,
     set_auto_clear_trash_on_exit,
     set_duplicate_preferences,
+    set_repacker_preferences,
     set_sorting_preferences,
 )
-from tidyfiles.destination_observation import WindowsPathObserver
+from tidyfiles.destination_observation import PathObservation, WindowsPathObserver
 from tidyfiles.destination_planning import (
     DestinationOptions,
     DestinationPlan,
@@ -78,6 +83,7 @@ from tidyfiles.execution_preflight import (
 from tidyfiles.filename_integration import (
     DiagnosticKind,
     EvaluationProgress,
+    EvaluationSettings,
     EvaluationStage,
     EvaluationState,
     FilenameEvaluationResult,
@@ -120,8 +126,23 @@ from tidyfiles.rename_executor import (
     RenameScope,
     RenameState,
 )
+from tidyfiles.repack_executor import (
+    PROCESSED_OUTCOMES,
+    RepackExecutor,
+    RepackOutcome,
+    RepackProgress,
+    RepackResult,
+    RepackReview,
+)
+from tidyfiles.repacker import (
+    REPACKER_OUTPUT_EXTENSIONS,
+    RepackerOptions,
+    RepackerPreferences,
+    evaluate_repacking,
+)
 from tidyfiles.sorting import SortCriterion, SortDirection, SortPreferences
-from tidyfiles.transaction_journal import JournalStore
+from tidyfiles.transaction_journal import JournalStore, RecoveryStatus
+from tidyfiles.transaction_record import OperationType
 from tidyfiles.ui_preferences import (
     COLUMN_BY_ID,
     COLUMNS,
@@ -142,6 +163,7 @@ _METADATA_STOP_TIMEOUT = 3.0
 _MEDIA_WRITE_PHASES = {
     "planning", "review", "preflight", "rename_preparing", "rename_modifying",
     "auto_cleaning", "deduplicating", "probable_trash", "purging", "post_verify",
+    "repack_preparing", "repack_modifying", "repack_recovery",
 }
 _FORMAT_PRESETS = (
     "<DirName> <IncNr>",
@@ -159,6 +181,19 @@ _SORT_LABELS = {
     SortCriterion.PATH: "Path",
 }
 _SORT_CRITERIA = {label: criterion for criterion, label in _SORT_LABELS.items()}
+_REPACK_STATUS = {
+    RepackOutcome.INSTALLED: "Repacked",
+    RepackOutcome.RENAMED: "Renamed",
+    RepackOutcome.UNCHANGED: "Unchanged",
+    RepackOutcome.CONFLICT: "Destination conflict",
+    RepackOutcome.STALE: "Source changed or unavailable",
+    RepackOutcome.CONVERSION_FAILED: "Conversion failed",
+    RepackOutcome.VERIFICATION_FAILED: "Verification failed",
+    RepackOutcome.INSTALLATION_FAILED: "Installation failed",
+    RepackOutcome.RECOVERED: "Original recovered",
+    RepackOutcome.RECOVERY_REQUIRED: "Recovery required",
+    RepackOutcome.NOT_PROCESSED: "Not processed",
+}
 # shortcut: suffix checks cannot identify arbitrary launchable formats;
 # upgrade if content inspection is approved.
 _NON_LAUNCHABLE_SUFFIXES = {
@@ -290,6 +325,8 @@ class _MainWindow:
         self.coordinator = ModifyingJobCoordinator()
         self.journals = JournalStore()
         self.rename_executor = RenameExecutor(self.coordinator, self.journals)
+        self.repack_executor = RepackExecutor(self.coordinator, self.journals)
+        self._repacker_preferences = get_repacker_preferences(self.config)
         self.preflight_service = PreflightService()
         self.recovery_inspector = RecoveryInspector(self.journals)
         self.auto_clean_service = AutoCleanService(self.coordinator, self.journals)
@@ -326,7 +363,7 @@ class _MainWindow:
         self._processing_phase = "idle"
         self._processing_done: queue.Queue[tuple[str, Any]] = queue.Queue(maxsize=1)
         self._processing_progress: queue.Queue[
-            PreflightProgress | RenameProgress | tuple[str, str, str]
+            PreflightProgress | RenameProgress | RepackProgress | tuple[str, str, str]
         ] = queue.Queue(maxsize=64)
         self._processing_after: str | None = None
         self._processing_cancel = threading.Event()
@@ -341,12 +378,15 @@ class _MainWindow:
         self._processing_partial = False
         self._plan_review_dialog: ctk.CTkToplevel | None = None
         self._processing_diagnostics_by_id: dict[UUID, str] = {}
+        self._repack_row_status: dict[UUID, str] = {}
         self._recovery_queue: queue.Queue[Any] = queue.Queue(maxsize=1)
         self._recovery_after: str | None = None
         self._recovery_dialog: ctk.CTkToplevel | None = None
         self._recovery_transaction_ids: tuple[UUID, ...] = ()
         self._recovery_transaction_list: tk.Listbox | None = None
         self._recovery_clear_button: ctk.CTkButton | None = None
+        self._recovery_retry_button: ctk.CTkButton | None = None
+        self._repack_recovery_ids: set[UUID] = set()
         self._geometry_after: str | None = None
         self._appearance_after: str | None = None
         self._resize_started = False
@@ -357,6 +397,9 @@ class _MainWindow:
             ctk.CTkSwitch, ctk.CTkOptionMenu, ctk.CTkOptionMenu,
             ctk.CTkSwitch, ctk.CTkOptionMenu,
         ] | None = None
+        self._repacker_widgets: list[
+            tuple[ctk.CTkSwitch, ctk.CTkOptionMenu, ctk.CTkOptionMenu]
+        ] = []
         self.media_tools: MediaTools | None = None
         self._media_future: Future[tuple[MediaTools, str | None]] | None = None
         self._media_after: str | None = None
@@ -512,10 +555,17 @@ class _MainWindow:
             self.mode_panels["Duplicate Finder"],
             "Exact duplicates excluded from processing appear below.",
         )
+        repack_panel = self.mode_panels["Repacker"]
         self._build_placeholder_panel(
-            self.mode_panels["Repacker"],
-            "Repacking controls will be added with media conversion support.",
+            repack_panel, "Choose output formats and enable categories in Settings."
         )
+        self.repack_auto_clean_switch = ctk.CTkSwitch(
+            repack_panel, text="Auto-clean",
+            onvalue=True, offvalue=False, command=self._on_auto_clean_changed,
+        )
+        if get_auto_clean_enabled(self.config):
+            self.repack_auto_clean_switch.select()
+        self.repack_auto_clean_switch.grid(row=1, column=0, padx=8, pady=4, sticky="w")
         self.tabs.set(_DEFAULT_MODE)
 
         self._build_collection_toolbar()
@@ -856,7 +906,11 @@ class _MainWindow:
                 "Repacker": "Repack",
             }[mode],
             command=(
-                self.start_deduplicate if mode == "Duplicate Finder" else self.start_rename_review
+                {
+                    "Bulk Rename": self.start_rename_review,
+                    "Duplicate Finder": self.start_deduplicate,
+                    "Repacker": self.start_repack_review,
+                }[mode]
             ),
         )
 
@@ -870,17 +924,23 @@ class _MainWindow:
             if mode != previous:
                 self._close_columns()
                 self._persist_column_widths()
-                if mode == "Duplicate Finder":
-                    self._active_view_selection = self._selected_entry_ids()
+                selected = self._selected_entry_ids()
+                if previous == "Bulk Rename":
+                    self._active_view_selection = selected
                 self._apply_mode(mode)
                 if previous == "Bulk Rename":
                     self._leave_bulk_rename()
-                if "Duplicate Finder" in (previous, mode):
+                if previous != "Bulk Rename" or mode != "Bulk Rename":
                     self._import_view_switched = self._import_is_busy()
-                    selected = self._active_view_selection if previous == "Duplicate Finder" else ()
+                    if previous == "Duplicate Finder":
+                        selected = self._active_view_selection
+                    elif mode == "Bulk Rename":
+                        selected = tuple(dict.fromkeys((*self._active_view_selection, *selected)))
                     self._render_collection_snapshot({str(entry_id) for entry_id in selected})
                 if mode == "Bulk Rename":
                     self._return_to_bulk_rename()
+                elif mode == "Repacker" and not self._import_is_busy():
+                    self._show_repack_ready()
             else:
                 self._apply_mode(mode)
 
@@ -895,22 +955,26 @@ class _MainWindow:
         self._update_control_states()
 
     def _on_auto_clean_changed(self) -> None:
-        enabled = bool(self.auto_clean_switch.get())
+        switch = (self.repack_auto_clean_switch if self.active_mode == "Repacker"
+                  else self.auto_clean_switch)
+        enabled = bool(switch.get())
         previous = get_auto_clean_enabled(self.config)
         if enabled and not previous and not messagebox.askyesno(
             "Enable Auto-clean?",
-            "After a complete successful rename, Auto-clean permanently deletes "
+            "After a complete successful operation, Auto-clean permanently deletes "
             "Thumbs.db, .DS_Store, desktop.ini, and empty subfolders from explicitly "
             "imported Add Folder roots. Enable this setting?",
             parent=self.root,
         ):
-            self.auto_clean_switch.deselect()
-            return
-        set_auto_clean_enabled(self.config, enabled)
-        self._save_preferences()
-        if self.config_path is not None and self._last_save_error is not None:
-            set_auto_clean_enabled(self.config, previous)
-            self.auto_clean_switch.select() if previous else self.auto_clean_switch.deselect()
+            enabled = previous
+        else:
+            set_auto_clean_enabled(self.config, enabled)
+            self._save_preferences()
+            if self.config_path is not None and self._last_save_error is not None:
+                set_auto_clean_enabled(self.config, previous)
+                enabled = previous
+        for control in (self.auto_clean_switch, self.repack_auto_clean_switch):
+            control.select() if enabled else control.deselect()
 
     def _on_auto_clear_trash_changed(self) -> None:
         switch = self._live_trash_switch()
@@ -1143,7 +1207,7 @@ class _MainWindow:
         status: str | None,
         baseline: bool,
     ) -> None:
-        if self.active_mode == "Duplicate Finder":
+        if self.active_mode != "Bulk Rename":
             self._cancel_preview_after("_preview_clear_after")
             return
         target_status = status or "Imported"
@@ -1193,10 +1257,13 @@ class _MainWindow:
                 self._preview_filename_ids.discard(entry_id)
             current_status = self.tree.set(item_id, "status")
             baseline_status = (
-                current_status if self._import_is_busy() else "Imported"
+                current_status if self._import_is_busy()
+                else self._repack_row_status.get(entry_id, "Imported")
             )
             target_status = (
-                baseline_status if self._preview_clear_baseline else self._preview_clear_status
+                baseline_status
+                if self._preview_clear_baseline or entry_id in self._repack_row_status
+                else self._preview_clear_status
             )
             if current_status != target_status:
                 self.tree.set(item_id, "status", target_status)
@@ -1265,6 +1332,7 @@ class _MainWindow:
             self._preview_future = self._preview_service.submit(
                 snapshot,
                 expression,
+                settings=EvaluationSettings(repacker_preferences=self._repacker_preferences),
                 force_metadata_refresh=force_metadata,
                 progress_callback=progress,
             )
@@ -1284,6 +1352,7 @@ class _MainWindow:
             and self.active_mode == "Bulk Rename"
             and result.request_id == self._preview_request_id
             and result.expression == self.rename_format.get()
+            and result.settings.repacker_preferences == self._repacker_preferences
             and service.is_current_revision(
                 result,
                 collection_id=self.collection.collection_id,
@@ -1427,6 +1496,9 @@ class _MainWindow:
             self._preview_filename_ids.discard(entry_id)
         if self.tree.set(item_id, "new_filename") != filename:
             self.tree.set(item_id, "new_filename", filename)
+        processing_status = self._repack_row_status.get(entry_id)
+        if processing_status and processing_status != status:
+            status = f"{status} · {processing_status}"
         operation_detail = self._processing_diagnostics_by_id.get(entry_id)
         if operation_detail:
             status = f"{status} · {operation_detail}"
@@ -1564,6 +1636,24 @@ class _MainWindow:
         snapshot = self.collection.snapshot()
         evaluation = self._preview_result
         assert evaluation is not None
+        incomplete_ids = self._acknowledge_incomplete_imports(snapshot)
+        if incomplete_ids is None:
+            return
+        self._processing_snapshot = snapshot
+        self._processing_options = DestinationOptions(
+            single_folder=bool(self.single_folder_switch.get()),
+            managed_paths=self.journals.managed_paths,
+        )
+        self._processing_acknowledged_import_ids = incomplete_ids
+        self._processing_auto_clean_enabled = bool(self.auto_clean_switch.get())
+        self._processing_post_verify = self.config["global_settings"].get("post_verify", False)
+        self._processing_cancel.clear()
+        self._processing_started_at = None
+        self._submit_destination_plan(evaluation)
+
+    def _acknowledge_incomplete_imports(
+        self, snapshot: CollectionSnapshot
+    ) -> tuple[UUID, ...] | None:
         incomplete_ids = tuple(
             session.session_id for session in snapshot.incomplete_imports
         )
@@ -1576,18 +1666,49 @@ class _MainWindow:
                 "will still be checked before processing.",
                 parent=self.root,
             ):
-                return
+                return None
+        return incomplete_ids
+
+    def start_repack_review(self) -> None:
+        if (
+            self.active_mode != "Repacker"
+            or not self._entries_by_id
+            or self._processing_phase != "idle"
+            or self._collection_operation_pending
+            or self._import_is_busy()
+            or self._finishing_import
+            or self._closing
+            or self._close_pending
+            or self._media_importing
+            or self.coordinator.busy
+            or self._unsynced_selection is not None
+            or self._files_excluded_dialog is not None
+            or self._pending_perceptual is not None
+        ):
+            return
+        snapshot = self.collection.snapshot()
+        if self._acknowledge_incomplete_imports(snapshot) is None:
+            return
         self._processing_snapshot = snapshot
-        self._processing_options = DestinationOptions(
-            single_folder=bool(self.single_folder_switch.get()),
-            managed_paths=self.journals.managed_paths,
-        )
-        self._processing_acknowledged_import_ids = incomplete_ids
-        self._processing_auto_clean_enabled = bool(self.auto_clean_switch.get())
-        self._processing_post_verify = self.config["global_settings"].get("post_verify", False)
+        self._processing_auto_clean_enabled = get_auto_clean_enabled(self.config)
+        self._processing_post_verify = self.settings.get("post_verify", False)
         self._processing_cancel.clear()
-        self._processing_started_at = None
-        self._submit_destination_plan(evaluation)
+        preferences = self._repacker_preferences
+        self._set_processing_phase("planning", "Checking Repacker destinations…", cancellable=True)
+        metadata_done = self._pause_media_metadata()
+        self._start_processing_poll()
+
+        def work() -> None:
+            try:
+                self._wait_for_metadata_stop(metadata_done)
+                review = self.repack_executor.review(
+                    snapshot, preferences, cancelled=self._processing_cancel.is_set,
+                )
+                self._processing_done.put(("repack_review", (review, None)))
+            except Exception as error:
+                self._processing_done.put(("repack_review", (None, error)))
+
+        threading.Thread(target=work, name="TidyFiles-repack-review", daemon=True).start()
 
     def _submit_destination_plan(
         self, evaluation: FilenameEvaluationResult, notice: str | None = None
@@ -1630,15 +1751,6 @@ class _MainWindow:
     ) -> None:
         self._processing_plan = plan
         self._set_processing_phase("review", "Review the destinations before renaming.")
-        dialog = ctk.CTkToplevel(self.root)
-        self._plan_review_dialog = dialog
-        dialog.title("Review destination plan")
-        dialog.geometry("900x600")
-        dialog.minsize(680, 420)
-        dialog.transient(self.root)
-        dialog.protocol("WM_DELETE_WINDOW", self.cancel_current_work)
-        body = ctk.CTkFrame(dialog)
-        body.pack(fill="both", expand=True, padx=12, pady=12)
         if plan.state is PlanState.VALID:
             summary = f"{len(plan.entries)} destinations are ready for final preflight."
         elif plan.state is PlanState.COLLISION_BLOCKED:
@@ -1650,14 +1762,50 @@ class _MainWindow:
             summary = f"This batch cannot be processed: {plan.reason or plan.state.value}."
         if notice:
             summary = f"{notice}\n\n{summary}"
+        lines = [
+            f"{row.state.value} / {row.operation.value if row.operation else 'blocked'}"
+            f"\n  {row.source_path}\n  → {row.destination_path or 'unavailable'}"
+            f"\n  Candidate: {row.candidate_filename}"
+            + (f"\n  Reason: {row.reason}" if row.reason else "")
+            for row in plan.entries
+        ]
+        partial = plan.state is PlanState.COLLISION_BLOCKED
+        intended = (
+            plan.collision_subset_ids
+            if partial
+            else tuple(row.entry_id for row in plan.entries)
+        )
+        label = f"Process {len(intended)} unaffected files" if partial else "Confirm rename"
+        def confirm(dialog: ctk.CTkToplevel) -> None:
+            self._submit_preflight(dialog, plan, evaluation, intended, partial)
+
+        self._present_destination_review(
+            summary, "\n\n".join(lines) or plan.reason or plan.state.value,
+            label, confirm if plan.state is PlanState.VALID or plan.collision_subset_ids else None,
+            incomplete_count=len(plan.incomplete_imports),
+        )
+
+    def _present_destination_review(
+        self, summary: str, contents: str, label: str,
+        confirm: Callable[[ctk.CTkToplevel], None] | None, *, incomplete_count: int = 0,
+    ) -> None:
+        dialog = ctk.CTkToplevel(self.root)
+        self._plan_review_dialog = dialog
+        dialog.title("Review destination plan")
+        dialog.geometry("900x600")
+        dialog.minsize(680, 420)
+        dialog.transient(self.root)
+        dialog.protocol("WM_DELETE_WINDOW", self.cancel_current_work)
+        body = ctk.CTkFrame(dialog)
+        body.pack(fill="both", expand=True, padx=12, pady=12)
         ctk.CTkLabel(
             body, text=summary, anchor="w", justify="left", wraplength=850
         ).pack(fill="x", padx=8, pady=(8, 6))
-        if plan.incomplete_imports:
+        if incomplete_count:
             ctk.CTkLabel(
                 body,
                 text=(
-                    f"Acknowledged incomplete imports: {len(plan.incomplete_imports)}. "
+                    f"Acknowledged incomplete imports: {incomplete_count}. "
                     "Collected entries remain subject to fresh source validation."
                 ),
                 anchor="w",
@@ -1666,40 +1814,16 @@ class _MainWindow:
             ).pack(fill="x", padx=8, pady=(0, 6))
         details = ctk.CTkTextbox(body, wrap="none")
         details.pack(fill="both", expand=True, padx=8, pady=(0, 8))
-        if plan.entries:
-            lines = [
-                f"{row.state.value} / {row.operation.value if row.operation else 'blocked'}"
-                f"\n  {row.source_path}\n  → {row.destination_path or 'unavailable'}"
-                f"\n  Candidate: {row.candidate_filename}"
-                + (f"\n  Reason: {row.reason}" if row.reason else "")
-                for row in plan.entries
-            ]
-            details.insert("1.0", "\n\n".join(lines))
-        else:
-            details.insert("1.0", plan.reason or plan.state.value)
+        details.insert("1.0", contents)
         details.configure(state="disabled")
         actions = ctk.CTkFrame(body, fg_color="transparent")
         actions.pack(fill="x", padx=8, pady=(0, 4))
-        partial = plan.state is PlanState.COLLISION_BLOCKED
-        can_confirm = plan.state is PlanState.VALID or bool(plan.collision_subset_ids)
-        if can_confirm:
-            intended = (
-                plan.collision_subset_ids
-                if partial
-                else tuple(row.entry_id for row in plan.entries)
-            )
-            label = (
-                f"Process {len(intended)} unaffected files"
-                if partial
-                else "Confirm rename"
-            )
+        if confirm is not None:
             ctk.CTkButton(
                 actions,
                 text=label,
                 width=200,
-                command=lambda: self._submit_preflight(
-                    dialog, plan, evaluation, intended, partial
-                ),
+                command=lambda: confirm(dialog),
             ).pack(side="right", padx=(6, 0))
         ctk.CTkButton(
             actions,
@@ -1765,7 +1889,7 @@ class _MainWindow:
             self._processing_done.put(("preflight", result))
 
     def _queue_processing_progress(
-        self, update: PreflightProgress | RenameProgress | tuple[str, str, str]
+        self, update: PreflightProgress | RenameProgress | RepackProgress | tuple[str, str, str]
     ) -> None:
         try:
             self._processing_progress.put_nowait(update)
@@ -1778,6 +1902,9 @@ class _MainWindow:
 
     def _poll_processing(self) -> None:
         self._processing_after = None
+        job = self.coordinator.current
+        if self._processing_phase == "repack_preparing" and job is not None and job.modifying:
+            self._set_processing_phase("repack_modifying", "Repacking files…")
         while True:
             try:
                 update = self._processing_progress.get_nowait()
@@ -1812,6 +1939,10 @@ class _MainWindow:
                 self._finish_processing(f"Preflight failed safely: {payload}")
             elif kind == "rename":
                 self._handle_rename_result(payload)
+            elif kind == "repack_review":
+                self._handle_repack_review(*payload)
+            elif kind == "repack":
+                self._handle_repack_result(*payload)
             elif kind == "trash_inspection":
                 self._handle_trash_inspection(payload)
             elif kind == "trash_clear":
@@ -1830,7 +1961,7 @@ class _MainWindow:
             self._start_processing_poll()
 
     def _show_processing_progress(
-        self, update: PreflightProgress | RenameProgress | tuple[str, str, str]
+        self, update: PreflightProgress | RenameProgress | RepackProgress | tuple[str, str, str]
     ) -> None:
         if isinstance(update, PreflightProgress):
             labels = {
@@ -1874,6 +2005,27 @@ class _MainWindow:
                     remaining = elapsed * (update.total - update.completed) / update.completed
                     label += f" · ETA: {_format_elapsed(remaining + 0.5)}"
             self.status.configure(text=label)
+        elif isinstance(update, RepackProgress):
+            if self._processing_phase == "repack_preparing":
+                self._set_processing_phase("repack_modifying", "Repacking files…")
+            if update.total:
+                self.progress.set(update.completed / update.total)
+            self.status.configure(text=(
+                f"Installing final files · {update.category_completed}/{update.category_total}"
+                if update.installing else (
+                    f"Repacking {update.category} · "
+                    f"{update.category_completed}/{update.category_total} · "
+                    f"{update.completed}/{update.total} processed · "
+                    f"{update.total - update.completed} remaining"
+                )
+            ))
+            item = str(update.entry_id)
+            if (
+                update.outcome is not None
+                and update.outcome in _REPACK_STATUS
+                and self.tree.exists(item)
+            ):
+                self.tree.set(item, "status", _REPACK_STATUS[update.outcome])
         elif isinstance(update, tuple) and update[0] == "stage":
             self._set_processing_phase(update[1], update[2])
         elif isinstance(update, tuple) and self._processing_phase == "perceptual":
@@ -1881,7 +2033,7 @@ class _MainWindow:
             if total := int(update[2]):
                 self.progress.set(int(update[1]) / total)
         elif isinstance(update, tuple) and update[0] == "post_verify":
-            self.status.configure(text=f"Verifying renamed outputs… {update[1]}/{update[2]}")
+            self.status.configure(text=f"Verifying final outputs… {update[1]}/{update[2]}")
             if total := int(update[2]):
                 self.progress.set(int(update[1]) / total)
 
@@ -1914,6 +2066,9 @@ class _MainWindow:
         snapshot = self._processing_snapshot
         assert snapshot is not None
         self._active_preflight_result = preflight
+        if any(self._is_repack_candidate(entry) for entry in snapshot.entries):
+            self._submit_repack_execution(preflight=preflight)
+            return
         self._set_processing_phase(
             "rename_preparing", "Preparing the journaled rename…", cancellable=True
         )
@@ -1987,31 +2142,48 @@ class _MainWindow:
         self, snapshot: CollectionSnapshot, rename: RenameResult, tools: MediaTools | None,
         tool_check: Future[tuple[MediaTools, str | None]] | None,
     ) -> tuple[VerificationResult, ...]:
+        outputs = {
+            item.entry_id: (item.actual_path, item.observation)
+            for item in rename.entries
+            if item.outcome in {RenameOutcome.RENAMED, RenameOutcome.UNCHANGED}
+            and item.actual_path is not None
+        }
+        return self._verify_processed_outputs(snapshot, outputs, tools, tool_check, "Rename")
+
+    def _verify_processed_outputs(
+        self, snapshot: CollectionSnapshot, outputs: dict[UUID, tuple[str, PathObservation | None]],
+        tools: MediaTools | None, tool_check: Future[tuple[MediaTools, str | None]] | None,
+        operation: str,
+    ) -> tuple[VerificationResult, ...]:
         originals = {entry.entry_id: entry for entry in snapshot.entries}
         entries = []
         expected = {}
         unverified = []
-        for item in rename.entries:
-            if item.outcome not in {RenameOutcome.RENAMED, RenameOutcome.UNCHANGED}:
-                continue
-            if item.actual_path is None:
-                continue
-            path = Path(item.actual_path)
+        for entry_id, (output, observation) in outputs.items():
+            path = Path(output)
+            original = originals[entry_id]
+            identity = (observation.object_metadata.identity
+                        if observation is not None and observation.object_metadata is not None
+                        else original.filesystem_identity)
             entry = replace(
-                originals[item.entry_id], source_path=item.actual_path, original_filename=path.name,
+                original, source_path=output, original_filename=path.name,
                 source_extension=path.suffix, normalized_path_key=normalize_windows_path(path),
-                metadata=None,
+                metadata=None, filesystem_identity=identity,
             )
-            if item.observation is None:
-                unverified.append(VerificationResult(
-                    entry, VerificationStatus.INCOMPLETE, "Rename output observation unavailable"
-                ))
+            if observation is None:
+                unverified.append(
+                    VerificationResult(
+                        entry,
+                        VerificationStatus.INCOMPLETE,
+                        f"{operation} output observation unavailable",
+                    )
+                )
             else:
                 entries.append(entry)
-                expected[item.entry_id] = item.observation
+                expected[entry_id] = observation
         if not entries:
             return tuple(unverified)
-        self._queue_processing_progress(("stage", "post_verify", "Verifying renamed outputs…"))
+        self._queue_processing_progress(("stage", "post_verify", "Verifying final outputs…"))
         try:
             probe = self._resolve_verification_probe(tools, tool_check, lambda: False)
             verified = self._integrity_verifier.verify(
@@ -2027,6 +2199,245 @@ class _MainWindow:
                 for entry in entries
             )
         return (*verified, *unverified)
+
+    def _handle_repack_review(
+        self, review: RepackReview | None, error: Exception | None = None, *, changed: bool = False,
+    ) -> None:
+        if self._processing_cancel.is_set() or self._close_pending:
+            self._finish_processing("Repacker preparation canceled.")
+            return
+        if error is not None or review is None:
+            self._finish_processing(f"Repacker destination review failed: {error}")
+            return
+        if not review.blocked and not changed:
+            if review.confirmable_ids:
+                self._submit_repack_execution(review)
+            else:
+                self._finish_processing("No eligible files remain to repack.")
+            return
+        for row in review.blocked:
+            self._repack_row_status[row.entry_id] = _REPACK_STATUS[row.outcome]
+            self._processing_diagnostics_by_id[row.entry_id] = row.detail
+            if self.tree.exists(str(row.entry_id)):
+                self.tree.set(str(row.entry_id), "status", _REPACK_STATUS[row.outcome])
+        self._set_processing_phase("review", "Review the destinations before repacking.")
+        intended = review.confirmable_ids
+        if not intended:
+            summary = "Resolve the destination or source issues before repacking."
+        elif review.blocked:
+            summary = (f"{len(intended)} unaffected files can be repacked. "
+                       "Conflicting files remain listed.")
+        else:
+            summary = f"{len(intended)} destinations are ready for final preflight."
+        if changed:
+            summary = "Filesystem observations changed. Confirm the updated plan.\n\n" + summary
+        ready = set(review.ready_ids)
+        lines = "\n\n".join(
+            f"{'Ready' if row.entry_id in ready else _REPACK_STATUS[row.outcome]}"
+            f"\n  {row.source_path}\n  → {row.destination_path or 'unavailable'}"
+            + (f"\n  Reason: {row.detail}" if row.detail else "")
+            for row in review.entries
+            if row.outcome is not RepackOutcome.SKIPPED
+        )
+        confirm = (
+            (lambda dialog: self._submit_repack_execution(review, dialog))
+            if intended
+            else None
+        )
+        label = f"Process {len(intended)} unaffected files" if review.blocked else "Confirm repack"
+        self._present_destination_review(summary, lines, label, confirm)
+
+    def _submit_repack_execution(
+        self, review: RepackReview | None = None, dialog: ctk.CTkToplevel | None = None,
+        *, preflight: PreflightResult | None = None,
+    ) -> None:
+        if dialog is not None:
+            dialog.grab_release()
+            dialog.destroy()
+            self._plan_review_dialog = None
+        snapshot = self._processing_snapshot
+        combined = preflight is not None
+        preferences = self._repacker_preferences
+        label = "Rename + Repack" if combined else "Repacker"
+        if (snapshot is None or not self.collection.is_current(snapshot)
+                or review is not None and review.preferences != preferences):
+            self._finish_processing("The collection or Repacker settings changed. Review again.")
+            return
+        self._set_processing_phase("repack_preparing", f"Preparing {label}…", cancellable=True)
+        self._start_processing_poll()
+        metadata_done = self._pause_media_metadata()
+        post_verify = self._processing_post_verify
+        auto_clean = self._processing_auto_clean_enabled
+        partial = self._processing_partial if combined else bool(review and review.blocked)
+        tools, tool_check = self.media_tools, self._media_future
+
+        def work() -> None:
+            result = None
+            cleanup = None
+            verified = ()
+            error = None
+            try:
+                self._wait_for_metadata_stop(metadata_done)
+                result = self.repack_executor.execute(
+                    snapshot,
+                    preferences,
+                    reviewed=review,
+                    intended_ids=review.confirmable_ids if review else (),
+                    cancelled=self._processing_cancel.is_set,
+                    progress=self._queue_processing_progress,
+                    preflight=preflight,
+                    authorized=RenameScope.from_review(preflight) if preflight else None,
+                    current_preflight=(lambda: self._active_preflight_result) if combined else None,
+                )
+                outputs = {
+                    row.entry_id: (row.output_path, row.observation) for row in result.entries
+                    if row.outcome in PROCESSED_OUTCOMES and row.output_path is not None
+                }
+                if outputs and post_verify:
+                    verified = self._verify_processed_outputs(
+                        snapshot, outputs, tools, tool_check, label,
+                    )
+                if outputs and auto_clean:
+                    self._queue_processing_progress(
+                        ("stage", "auto_cleaning", "Running eligible post-processing cleanup…")
+                    )
+                    complete = all(
+                        row.outcome in PROCESSED_OUTCOMES or row.outcome is RepackOutcome.SKIPPED
+                        for row in result.entries
+                    )
+                    cleanup = self.auto_clean_service.run(AutoCleanRequest(
+                        snapshot=snapshot, enabled=True, primary_succeeded=complete,
+                        partial=partial, unresolved=result.recovery_required,
+                        output_paths=tuple(path for path, _ in outputs.values()),
+                    ))
+            except Exception as failure:
+                error = failure
+            self._processing_done.put(("repack", (result, cleanup, verified, error, combined)))
+
+        threading.Thread(target=work, name="TidyFiles-repack-executor", daemon=True).start()
+
+    def _handle_repack_result(
+        self, result: RepackResult | None, cleanup: CleanupResult | None,
+        verified: tuple[VerificationResult, ...], error: Exception | None,
+        combined: bool = False,
+    ) -> None:
+        combined = combined or (result is not None and result.combined)
+        label = "Rename + Repack" if combined else "Repacker"
+        if result is None:
+            self._finish_processing(f"{label} failed: {error}")
+            return
+        if result.review is not None:
+            self._handle_repack_review(result.review, changed=True)
+            return
+        if result.cancelled:
+            self._finish_processing(f"{label} preparation canceled.")
+            if result.recovery_required:
+                self._start_recovery_inspection()
+            return
+        snapshot = self.collection.snapshot()
+        current = {entry.entry_id: entry.source_path for entry in snapshot.entries}
+        statuses = {row.entry.entry_id: row for row in verified}
+        paths: dict[UUID, str] = {}
+        refreshed: dict[UUID, tuple[FileMetadataSnapshot, FileSystemIdentitySnapshot]] = {}
+        counts: dict[RepackOutcome, int] = {}
+        details = [result.detail] if result.detail else []
+        if error is not None:
+            details.append(f"Post-processing failed: {error}")
+        for row in result.entries:
+            if row.outcome is RepackOutcome.SKIPPED:
+                continue
+            counts[row.outcome] = counts.get(row.outcome, 0) + 1
+            status = _REPACK_STATUS[row.outcome]
+            detail = row.detail
+            if row.cleanup_error:
+                detail = f"{detail}\nCleanup failed: {row.cleanup_error}".strip()
+            if row.retained_paths:
+                detail = f"{detail}\nRetained: {', '.join(row.retained_paths)}".strip()
+            if verification := statuses.get(row.entry_id):
+                _LOG.info("Post-verify %s · %s · %s", row.output_path, verification.status,
+                          verification.reason)
+                status = f"{status} · {verification.status.value}"
+                if verification.status is not VerificationStatus.VERIFIED:
+                    detail = f"{status}: {verification.reason}"
+            if detail:
+                details.append(f"{Path(row.source_path).name} · {detail}")
+                _LOG.warning("Repacker %s · %s · %s", row.source_path, status, detail)
+            if current.get(row.entry_id) != row.source_path:
+                continue
+            self._repack_row_status[row.entry_id] = status
+            if detail:
+                self._processing_diagnostics_by_id[row.entry_id] = detail
+            else:
+                self._processing_diagnostics_by_id.pop(row.entry_id, None)
+            if row.outcome in PROCESSED_OUTCOMES and row.output_path is not None:
+                info = row.observation.object_metadata if row.observation is not None else None
+                if info is None:
+                    self._processing_diagnostics_by_id[row.entry_id] = "Output identity unavailable"
+                    self._repack_row_status[row.entry_id] = "Needs attention"
+                    details.append(f"Could not refresh the installed output: {row.output_path}")
+                    continue
+                paths[row.entry_id] = row.output_path
+                refreshed[row.entry_id] = (FileMetadataSnapshot(
+                    size_bytes=info.size_bytes, modified_time_ns=info.modified_time_ns,
+                    created_time_ns=info.created_time_ns, attributes=info.attributes,
+                ), info.identity)
+        if combined and result.recovery_required:
+            owners = {entry.normalized_path_key: entry.entry_id for entry in snapshot.entries}
+            waiting = {
+                owner: entry_id
+                for entry_id, path in paths.items()
+                if (owner := owners.get(normalize_windows_path(path))) is not None
+                and owner != entry_id
+            }
+            blocked = [owner for owner in waiting if owner not in paths]
+            for owner in blocked:
+                entry_id = waiting.pop(owner)
+                path = paths.pop(entry_id)
+                refreshed.pop(entry_id)
+                detail = f"Installed at {path}. Collection path pending transaction recovery."
+                self._processing_diagnostics_by_id[entry_id] = detail
+                self._repack_row_status[entry_id] = "Recovery pending"
+                details.append(detail)
+                if entry_id in waiting:
+                    blocked.append(entry_id)
+        updated = removed = ()
+        try:
+            updated = self.collection.update_entry_paths(paths, refreshed=refreshed)
+            if self._processing_auto_clean_enabled and paths:
+                removed = self.collection.remove_entries(tuple(paths))
+                for entry in removed:
+                    self._repack_row_status.pop(entry.entry_id, None)
+                    self._processing_diagnostics_by_id.pop(entry.entry_id, None)
+        except Exception as refresh_error:
+            details.append(f"Collection refresh failed: {refresh_error}")
+        for entry in updated:
+            self._metadata_cells.pop(entry.entry_id, None)
+        if cleanup is not None:
+            if cleanup.detail:
+                details.append(f"Auto-clean: {cleanup.detail}")
+            details.extend(
+                f"Auto-clean failed: {item.path} · {item.reason}" for item in cleanup.failures
+            )
+        self._render_collection_snapshot(set(self.tree.selection()))
+        if updated or removed:
+            self._notify_collection_changed()
+        summary = f"{label} result: {counts.pop(RepackOutcome.INSTALLED, 0)} repacked"
+        if combined:
+            summary += (
+                f" · {counts.pop(RepackOutcome.RENAMED, 0)} renamed"
+                f" · {counts.pop(RepackOutcome.UNCHANGED, 0)} unchanged"
+            )
+        if counts:
+            summary += " · " + " · ".join(f"{count} {_REPACK_STATUS[outcome].lower()}"
+                                         for outcome, count in counts.items())
+        if details:
+            summary += "\n\n" + "\n".join(details[:12])
+        self._finish_processing(summary, show_dialog=True, warning=bool(counts or details),
+                                dialog_title=f"{label} results")
+        if combined and not self._closing:
+            self._invalidate_filename_preview(schedule=True, invalidate_metadata=True)
+        if result.recovery_required:
+            self._start_recovery_inspection()
 
     def _handle_rename_result(self, payload: Any) -> None:
         result, clean_result, paths, error, verified = payload
@@ -2074,6 +2485,7 @@ class _MainWindow:
         for entry in removed:
             self._account_size(entry, -1)
             self._entries_by_id.pop(entry.entry_id, None)
+            self._repack_row_status.pop(entry.entry_id, None)
             self._preview_filename_ids.discard(entry.entry_id)
             self._preview_problem_ids.discard(entry.entry_id)
             if self.tree.exists(str(entry.entry_id)):
@@ -2167,7 +2579,8 @@ class _MainWindow:
         return text
 
     def _finish_processing(
-        self, message: str, *, show_dialog: bool = False, warning: bool = False
+        self, message: str, *, show_dialog: bool = False, warning: bool = False,
+        dialog_title: str | None = None,
     ) -> None:
         if self._plan_review_dialog is not None:
             try:
@@ -2190,9 +2603,9 @@ class _MainWindow:
         self._update_control_states()
         if show_dialog:
             if warning:
-                messagebox.showwarning("Rename results", message, parent=self.root)
+                messagebox.showwarning(dialog_title or "Rename results", message, parent=self.root)
             else:
-                messagebox.showinfo("Rename complete", message, parent=self.root)
+                messagebox.showinfo(dialog_title or "Rename complete", message, parent=self.root)
         if self._close_pending:
             self._continue_close()
 
@@ -2217,7 +2630,8 @@ class _MainWindow:
         if phase == "idle":
             return
         if phase == "review":
-            self._finish_processing("Rename review canceled.")
+            label = "Repacker" if self.active_mode == "Repacker" else "Rename"
+            self._finish_processing(f"{label} review canceled.")
             return
         if phase == "probable_review":
             self._skip_probable()
@@ -2225,10 +2639,11 @@ class _MainWindow:
         if phase in {
             "rename_modifying", "auto_cleaning", "trash_clearing", "exit_trash_clear",
             "deduplicating", "probable_trash", "purging", "post_verify",
+            "repack_modifying", "repack_recovery",
         }:
             self.status.configure(text="The current filesystem changes cannot be canceled safely.")
             return
-        if phase == "rename_preparing":
+        if phase in {"rename_preparing", "repack_preparing"}:
             job = self.coordinator.current
             if job is not None:
                 try:
@@ -2236,7 +2651,10 @@ class _MainWindow:
                 except Exception:
                     canceled = False
                 if not canceled and job.modifying:
-                    self._set_processing_phase("rename_modifying", "Renaming files…")
+                    if phase == "repack_preparing":
+                        self._set_processing_phase("repack_modifying", "Repacking files…")
+                    else:
+                        self._set_processing_phase("rename_modifying", "Renaming files…")
                     self.status.configure(
                         text="The current filesystem changes cannot be canceled safely."
                     )
@@ -2570,6 +2988,9 @@ class _MainWindow:
         if dialog is not None:
             dialog.grab_release()
             dialog.destroy()
+            del dialog
+            # Finalize Tk-owned dialog resources before background work can collect them.
+            gc.collect()
 
     def _skip_probable(self) -> None:
         self._close_probable_dialog()
@@ -2808,7 +3229,7 @@ class _MainWindow:
         ).pack(fill="x", padx=8, pady=(8, 8))
         ctk.CTkLabel(
             body,
-            text="Select recovery records to clear (Ctrl or Shift selects multiple):",
+            text="Select recovery records (Ctrl or Shift selects multiple):",
             anchor="w",
         ).pack(fill="x", padx=8, pady=(0, 4))
         transaction_frame = ctk.CTkFrame(body, fg_color="transparent")
@@ -2829,6 +3250,9 @@ class _MainWindow:
         ) if inspection is not None else ()
         if inspection is not None:
             for transaction in inspection.transactions:
+                if (transaction.operation is OperationType.REPACK
+                        and transaction.journal_status is RecoveryStatus.UNRESOLVED):
+                    self._repack_recovery_ids.add(transaction.transaction_id)
                 self._recovery_transaction_list.insert(
                     "end",
                     f"{transaction.transaction_id} · {transaction.journal_status.value}",
@@ -2898,6 +3322,12 @@ class _MainWindow:
             state="disabled",
         )
         self._recovery_clear_button.pack(side="left", padx=(0, 8))
+        if self._repack_recovery_ids:
+            self._recovery_retry_button = ctk.CTkButton(
+                actions, text="Retry Repacker recovery", state="disabled",
+                command=self._retry_selected_repack_recovery,
+            )
+            self._recovery_retry_button.pack(side="left", padx=(0, 8))
         ctk.CTkButton(
             actions,
             text="Open selected location in File Explorer",
@@ -2917,6 +3347,8 @@ class _MainWindow:
             self._recovery_transaction_ids = ()
             self._recovery_transaction_list = None
             self._recovery_clear_button = None
+            self._recovery_retry_button = None
+            self._repack_recovery_ids.clear()
 
     def _recovery_clear_available(self) -> bool:
         return (
@@ -2925,6 +3357,7 @@ class _MainWindow:
             and self._processing_phase == "idle"
             and not self._collection_operation_pending
             and not self._import_is_busy()
+            and not self._media_importing
             and self.coordinator.current is None
         )
 
@@ -2934,16 +3367,52 @@ class _MainWindow:
         if button is None or transaction_list is None:
             return
         try:
+            selected = self._selected_recovery_ids()
+            available = self._recovery_clear_available()
+            protected = any(identifier in self._repack_recovery_ids for identifier in selected)
             if button.winfo_exists():
                 button.configure(
-                    state=(
-                        "normal"
-                        if transaction_list.curselection() and self._recovery_clear_available()
-                        else "disabled"
-                    )
+                    state="normal" if selected and available and not protected else "disabled"
+                )
+            retry = self._recovery_retry_button
+            if retry is not None and retry.winfo_exists():
+                retry.configure(
+                    state="normal"
+                    if len(selected) == 1 and protected and available
+                    else "disabled"
                 )
         except tk.TclError:
             pass
+
+    def _selected_recovery_ids(self) -> tuple[UUID, ...]:
+        selection = self._recovery_transaction_list
+        return () if selection is None else tuple(
+            self._recovery_transaction_ids[index] for index in selection.curselection()
+        )
+
+    def _retry_selected_repack_recovery(self) -> None:
+        selected = self._selected_recovery_ids()
+        if (len(selected) != 1 or selected[0] not in self._repack_recovery_ids
+                or not self._recovery_clear_available()):
+            return
+        dialog = self._recovery_dialog
+        if dialog is not None:
+            dialog.grab_release()
+            dialog.destroy()
+        self._processing_auto_clean_enabled = False
+        self._set_processing_phase("repack_recovery", "Rechecking Repacker recovery paths…")
+        metadata_done = self._pause_media_metadata()
+        self._start_processing_poll()
+
+        def work() -> None:
+            try:
+                self._wait_for_metadata_stop(metadata_done)
+                result = self.repack_executor.recover(selected[0])
+                self._processing_done.put(("repack", (result, None, (), None)))
+            except Exception as error:
+                self._processing_done.put(("repack", (None, None, (), error)))
+
+        threading.Thread(target=work, name="TidyFiles-repack-recovery", daemon=True).start()
 
     def _clear_selected_recovery_records(self) -> None:
         transaction_list = self._recovery_transaction_list
@@ -2960,6 +3429,8 @@ class _MainWindow:
         if not selected:
             return
         transaction_ids = tuple(self._recovery_transaction_ids[index] for index in selected)
+        if any(identifier in self._repack_recovery_ids for identifier in transaction_ids):
+            return
         count = len(transaction_ids)
         if not messagebox.askyesno(
             "Clear Recovery Records",
@@ -3135,6 +3606,8 @@ class _MainWindow:
         duplicates = {item.entry.entry_id: item for item in snapshot.excluded_duplicates}
         finder = self.active_mode == "Duplicate Finder"
         entries = tuple(item.entry for item in duplicates.values()) if finder else snapshot.entries
+        if self.active_mode == "Repacker":
+            entries = tuple(entry for entry in entries if self._is_repack_candidate(entry))
         self._entries_by_id.clear()
         self._display_order.clear()
         self._display_positions.clear()
@@ -3187,13 +3660,21 @@ class _MainWindow:
         values = {
             "row_number": str(index),
             "filename": entry.original_filename,
-            "new_filename": "",
+            "new_filename": (
+                evaluate_repacking(
+                    entry.original_filename, self._repacker_preferences
+                ).output_filename
+                if self.active_mode == "Repacker"
+                else ""
+            ),
             "size": format_size(metadata.size_bytes)
             if metadata is not None and metadata.size_bytes is not None
             else "—",
             "status": status
             if status is not None
-            else ("Imported" if entry.is_finalized else "Scanning"),
+            else self._repack_row_status.get(
+                entry.entry_id, "Imported" if entry.is_finalized else "Scanning"
+            ),
             "duplicate_of": duplicate_of,
             "resolution": cells.resolution,
             "length": cells.length,
@@ -3210,6 +3691,17 @@ class _MainWindow:
             "full_path": entry.source_path,
         }
         return tuple(values[column.identifier] for column in COLUMNS)
+
+    def _is_repack_candidate(self, entry: CollectionEntry) -> bool:
+        return evaluate_repacking(
+            entry.original_filename, self._repacker_preferences
+        ).requires_repacking
+
+    def _show_repack_ready(self) -> None:
+        self.status.configure(text=(
+            "Review the output names, then click Repack." if self._entries_by_id
+            else "No files require conversion with the current Repacker settings."
+        ))
 
     def _update_summary(self, _event: tk.Event[Any] | None = None) -> None:
         selected_count = len(self.tree.selection())
@@ -3285,6 +3777,7 @@ class _MainWindow:
                 self.format_field.configure(state="disabled")
                 self.single_folder_switch.configure(state="disabled")
                 self.auto_clean_switch.configure(state="disabled")
+                self.repack_auto_clean_switch.configure(state="disabled")
                 if (switch := self._live_trash_switch()) is not None:
                     switch.configure(state="disabled")
             return
@@ -3317,12 +3810,17 @@ class _MainWindow:
                 else "disabled"
             )
         )
-        self._configure_process_button(has_entries if finder else self._process_ready())
+        if self.active_mode == "Repacker":
+            self._configure_process_button(has_entries and not self._media_importing
+                                           and not self.coordinator.busy)
+        else:
+            self._configure_process_button(has_entries if finder else self._process_ready())
         self.trash_clear_button.configure(state="normal")
         self.settings_button.configure(state="normal")
         self.format_field.configure(state="normal")
         self.single_folder_switch.configure(state="normal")
         self.auto_clean_switch.configure(state="normal")
+        self.repack_auto_clean_switch.configure(state="normal")
         if (switch := self._live_trash_switch()) is not None:
             switch.configure(state="normal")
         positions = [self._display_positions[entry_id] for entry_id in selected]
@@ -3521,6 +4019,8 @@ class _MainWindow:
             if notify:
                 self._notify_collection_changed()
             return False
+        if self.active_mode == "Repacker":
+            order = tuple(entry_id for entry_id in order if entry_id in self._entries_by_id)
         if not self._collection_operation_pending:
             self._collection_operation_pending = True
         self._collection_render_order = order
@@ -3633,7 +4133,8 @@ class _MainWindow:
         if not selected or method is None:
             return
         try:
-            changed = method(selected)
+            visible = set(self._display_order) if self.active_mode == "Repacker" else None
+            changed = method(selected) if visible is None else method(selected, visible=visible)
         except Exception as error:
             self.status.configure(text=f"Could not change collection order: {error}")
             return
@@ -3666,6 +4167,7 @@ class _MainWindow:
             return
         for entry in removed:
             self._entries_by_id.pop(entry.entry_id, None)
+            self._repack_row_status.pop(entry.entry_id, None)
             self._account_size(entry, -1)
         self.tree.delete(*(str(entry.entry_id) for entry in removed))
         snapshot = self.collection.snapshot()
@@ -3687,6 +4189,8 @@ class _MainWindow:
         if not self.collection.clear_all():
             self._update_control_states()
             return
+        self._repack_row_status.clear()
+        self._processing_diagnostics_by_id.clear()
         children = self.tree.get_children("")
         if children:
             self.tree.delete(*children)
@@ -3843,6 +4347,7 @@ class _MainWindow:
             if (
                 item.disposition is not DiscoveryDisposition.ACCEPTED
                 or entry is None or entry.entry_id in self._entries_by_id
+                or self.active_mode == "Repacker" and not self._is_repack_candidate(entry)
             ):
                 continue
             item_id = str(entry.entry_id)
@@ -3865,7 +4370,7 @@ class _MainWindow:
     def _apply_order_chunk(
         self, order: tuple[UUID, ...], start: int, end: int, finalized: bool
     ) -> None:
-        if self.active_mode == "Duplicate Finder":
+        if self.active_mode != "Bulk Rename":
             return
         if start == 0 or not self._collection_render_previous_positions:
             self.tree.set_children("", *(str(entry_id) for entry_id in order))
@@ -3905,6 +4410,9 @@ class _MainWindow:
         previous_view: tuple[tuple[UUID, ...], tuple[UUID, ...]],
     ) -> None:
         if self.active_mode == "Duplicate Finder":
+            return
+        if self.active_mode == "Repacker" or self._import_view_switched:
+            self._render_collection_snapshot({str(entry_id) for entry_id in previous_view[1]})
             return
         for entry_id in removed_ids:
             entry = self._entries_by_id.pop(entry_id, None)
@@ -3997,7 +4505,7 @@ class _MainWindow:
                 entry = self._entries_by_id.pop(entry_id, None)
                 if entry is not None:
                     self._account_size(entry, -1)
-        if self._import_view_switched or (
+        if self.active_mode == "Repacker" or self._import_view_switched or (
             newly_excluded and self.active_mode == "Duplicate Finder"
         ):
             self.refresh_collection()
@@ -4310,20 +4818,23 @@ class _MainWindow:
         if target_id in selected_set:
             self.status.configure(text=self._drag_prior_status)
             return "break"
+        visible = set(self._display_order) if self.active_mode == "Repacker" else None
         remaining = [
             entry.entry_id
             for entry in snapshot.entries
-            if entry.entry_id not in selected_set
+            if entry.entry_id not in selected_set and (visible is None or entry.entry_id in visible)
         ]
         position = remaining.index(target_id) + int(target[1])
         order = (*remaining[:position], *selected, *remaining[position:])
         try:
-            changed = self.collection.set_order(order)
+            changed = (self.collection.set_order(order) if visible is None
+                       else self.collection.set_visible_order(order, visible))
         except (ValueError, RuntimeError) as error:
             self.status.configure(text=f"Drag canceled: {error}")
             return "break"
         if changed:
-            if self._start_tree_order_render(order, selected, notify=True):
+            complete_order = tuple(entry.entry_id for entry in self.collection.snapshot().entries)
+            if self._start_tree_order_render(complete_order, selected, notify=True):
                 self.status.configure(text="Applying manual order…")
         else:
             self.status.configure(text=self._drag_prior_status)
@@ -4579,6 +5090,32 @@ class _MainWindow:
         self._duplicate_settings_widgets = enabled, algorithm, workers, perceptual, threshold
         self._show_duplicate_settings(preferences)
         ctk.CTkLabel(
+            content, text="Repacker", anchor="w", font=ctk.CTkFont(weight="bold"),
+        ).pack(fill="x", padx=10, pady=(8, 2))
+        repack_options = ctk.CTkFrame(content, fg_color="transparent")
+        repack_options.pack(fill="x", padx=10, pady=(0, 8))
+        ctk.CTkLabel(repack_options, text="Workers").grid(row=0, column=1, sticky="w")
+        ctk.CTkLabel(repack_options, text="Output format").grid(row=0, column=2, sticky="w")
+        for row, (category, formats) in enumerate(REPACKER_OUTPUT_EXTENSIONS.items(), 1):
+            enabled = ctk.CTkSwitch(
+                repack_options, text=category.title(), command=self._save_repacker_settings,
+            )
+            enabled.grid(row=row, column=0, sticky="w", pady=3)
+            workers = ctk.CTkOptionMenu(
+                repack_options, values=[str(count) for count in range(1, 9)], width=72,
+                command=self._save_repacker_settings,
+            )
+            workers.grid(row=row, column=1, sticky="w", padx=(6, 8))
+            output = ctk.CTkOptionMenu(
+                repack_options,
+                values=list(formats),
+                width=94,
+                command=self._save_repacker_settings,
+            )
+            output.grid(row=row, column=2, sticky="w")
+            self._repacker_widgets.append((enabled, workers, output))
+        self._show_repacker_settings()
+        ctk.CTkLabel(
             content, text="Portable media tools", anchor="w", font=ctk.CTkFont(weight="bold"),
         ).pack(fill="x", padx=10)
         self._media_label = ctk.CTkLabel(content, anchor="w", justify="left", wraplength=420)
@@ -4593,6 +5130,43 @@ class _MainWindow:
             anchor="e", padx=10, pady=(0, 8)
         )
         self._show_settings_window(dialog)
+
+    def _show_repacker_settings(self) -> None:
+        preferences = self._repacker_preferences
+        for (enabled, workers, output), options in zip(
+            self._repacker_widgets, (preferences.photo, preferences.video, preferences.audio),
+        ):
+            enabled.select() if options.enabled else enabled.deselect()
+            workers.set(str(options.workers))
+            output.set(options.output_format)
+
+    def _save_repacker_settings(self, _value: str | None = None) -> None:
+        if len(self._repacker_widgets) != 3:
+            return
+        if self._processing_phase != "idle" or self._collection_operation_pending:
+            self._show_repacker_settings()
+            return
+        photo, video, audio = [
+            RepackerOptions(bool(enabled.get()), int(workers.get()), output.get())
+            for enabled, workers, output in self._repacker_widgets
+        ]
+        preferences = RepackerPreferences(photo, video, audio)
+        previous = self._repacker_preferences
+        set_repacker_preferences(self.config, preferences)
+        self._save_preferences()
+        if self._last_save_error is not None:
+            set_repacker_preferences(self.config, previous)
+            self._show_repacker_settings()
+            return
+        self._repacker_preferences = preferences
+        if preferences != previous and self.active_mode == "Bulk Rename":
+            self._invalidate_filename_preview(schedule=True)
+        if self.active_mode == "Repacker":
+            if self._import_is_busy():
+                self._import_view_switched = True
+            else:
+                self.refresh_collection()
+                self._show_repack_ready()
 
     def _show_duplicate_settings(self, preferences: DuplicatePreferences) -> None:
         widgets = self._duplicate_settings_widgets
@@ -4843,6 +5417,7 @@ class _MainWindow:
             self.appearance_choice = None
             self.auto_clear_trash_switch = None
             self._duplicate_settings_widgets = None
+            self._repacker_widgets.clear()
             self._media_label = None
             self._media_import_button = None
 
@@ -4975,6 +5550,7 @@ class _MainWindow:
             in {
                 "rename_modifying", "auto_cleaning", "trash_clearing", "exit_trash_clear",
                 "deduplicating", "probable_trash", "purging", "post_verify",
+                "repack_modifying", "repack_recovery",
             }
         ):
             self.status.configure(

@@ -8,14 +8,26 @@ from threading import Barrier, Lock
 
 import pytest
 from PIL import Image
+from test_discovery import _complete
 from test_perceptual_analysis import _collection
 
 import tidyfiles.repack_executor as execution
 import tidyfiles.transaction_journal as journals
+from tidyfiles.collection import WorkingCollection
 from tidyfiles.config import default_config, get_repacker_preferences
 from tidyfiles.destination_observation import WindowsPathObserver
+from tidyfiles.destination_planning import DestinationOptions
+from tidyfiles.discovery import FilesystemDiscovery
+from tidyfiles.execution_preflight import (
+    PreflightRequest,
+    PreflightState,
+    capture_review_plan,
+    run_preflight,
+)
+from tidyfiles.filename_integration import EvaluationSettings, evaluate_collection
 from tidyfiles.media_tools import MediaTool, MediaTools
 from tidyfiles.modifying_jobs import ModifyingJobCoordinator
+from tidyfiles.rename_executor import RenameExecutor, RenameScope, RenameState
 from tidyfiles.repack_executor import RepackExecutor, RepackOutcome
 from tidyfiles.repacker import ConversionResult, ConversionStatus
 from tidyfiles.transaction_journal import JournalStore, RecoveryStatus
@@ -57,6 +69,331 @@ def _output(path, *, contents=None, image_format=None):
     return ConversionResult(
         ConversionStatus.CONVERTED, path, temporary_identity=metadata.identity
     )
+
+
+def _combined_preflight(snapshot, preferences, expression, *, single_folder=False):
+    settings = EvaluationSettings(repacker_preferences=preferences)
+    evaluation = evaluate_collection(snapshot, expression, settings=settings)
+    options = DestinationOptions(single_folder=single_folder)
+    plan = capture_review_plan(
+        snapshot, evaluation, current_request_id=evaluation.request_id, options=options,
+    )
+    preflight = run_preflight(PreflightRequest(
+        snapshot, plan, evaluation, evaluation.request_id, expression, settings, options,
+        plan.collision_subset_ids or tuple(row.entry_id for row in plan.entries),
+    ))
+    assert preflight.state is PreflightState.PASSED, preflight
+    return preflight
+
+
+def _execute_combined(executor, snapshot, preferences, preflight, **kwargs):
+    return executor.execute(
+        snapshot, preferences, preflight=preflight,
+        authorized=RenameScope.from_review(preflight),
+        current_preflight=lambda: preflight, **kwargs,
+    )
+
+
+def test_combined_preview_resolves_each_extension_and_preserves_sequence(runtime):
+    folder, _, _ = runtime
+    names = ("Holiday.png", "Holiday.jpeg", "Clip.mkv", "Song.flac", "Notes.txt")
+    paths = tuple(folder / name for name in names)
+    for path in paths:
+        path.write_bytes(b"preview only")
+    collection = _collection(*paths)
+    order = {entry.original_filename: entry.entry_id for entry in collection.snapshot().entries}
+    collection.set_order(tuple(order[name] for name in names))
+    preferences = replace(_PHOTO, audio=replace(_PHOTO.audio, enabled=True))
+    expression = "<IncNr>_<Name>_<Ext>_<Ext>.<Ext>"
+
+    def evaluate(prefs):
+        result = evaluate_collection(
+            collection.snapshot(), expression,
+            settings=EvaluationSettings(repacker_preferences=prefs),
+        )
+        return [row.candidate_filename for row in result.entries]
+
+    assert evaluate(preferences) == [
+        "01_Holiday_png_png.jpg", "02_Holiday_jpeg_jpeg.jpeg", "03_Clip_mkv_mkv.mkv",
+        "04_Song_flac_flac.mp3", "05_Notes_txt_txt.txt",
+    ]
+    assert evaluate(replace(preferences, photo=replace(preferences.photo, enabled=False))) == [
+        "01_Holiday_png_png.png", "02_Holiday_jpeg_jpeg.jpeg", "03_Clip_mkv_mkv.mkv",
+        "04_Song_flac_flac.mp3", "05_Notes_txt_txt.txt",
+    ]
+
+
+def test_combined_direct_install_ignores_same_stem_intermediate(runtime):
+    folder, store, executor = runtime
+    source = _image(folder, "Holiday.png")
+    equivalent = _image(folder, "Holiday.jpg", "JPEG")
+    unrelated = _image(folder, "Other.jpeg", "JPEG")
+    before = equivalent.read_bytes(), unrelated.read_bytes()
+    collection = _collection(source, unrelated)
+    snapshot = collection.snapshot()
+    preflight = _combined_preflight(snapshot, _PHOTO, "<Name>_<Ext>.<Ext>")
+    progress = []
+
+    attempted_rename = RenameExecutor(executor.coordinator, store).execute(
+        preflight, authorized=RenameScope.from_review(preflight),
+        current_preflight=lambda: preflight,
+    )
+    assert attempted_rename.state is RenameState.REJECTED
+    assert source.is_file() and not store.discover().transactions
+
+    result = _execute_combined(executor, snapshot, _PHOTO, preflight, progress=progress.append)
+
+    assert not result.recovery_required, result
+    assert {Path(row.output_path).name: row.outcome for row in result.entries} == {
+        "Holiday_png.jpg": RepackOutcome.INSTALLED, "Other_jpeg.jpeg": RepackOutcome.RENAMED,
+    }
+    assert all(row.observation is not None for row in result.entries)
+    assert not source.exists() and equivalent.read_bytes() == before[0]
+    assert (folder / "Other_jpeg.jpeg").read_bytes() == before[1]
+    assert not list(folder.glob(".tidyfiles-*")) and not store.discover().transactions
+    assert [item.installing for item in progress] == [False, True, True]
+
+
+def test_combined_chain_and_ordinary_swap_keep_collection_paths_indexed(runtime):
+    folder, store, executor = runtime
+    photo = _image(folder, "AB.png")
+    alias = _image(folder, "BA.jpg", "JPEG")
+    one, two = folder / "CD.txt", folder / "DC.txt"
+    one.write_bytes(b"one")
+    two.write_bytes(b"two")
+    collection = _collection(photo, alias, one, two)
+    snapshot = collection.snapshot()
+    preflight = _combined_preflight(snapshot, _PHOTO, "<Move1:1>")
+    old_jpeg = alias.read_bytes()
+
+    result = _execute_combined(executor, snapshot, _PHOTO, preflight)
+
+    assert not result.recovery_required, result
+    assert (folder / "AB.jpg").read_bytes() == old_jpeg
+    assert (folder / "BA.jpg").is_file() and not photo.exists()
+    assert one.read_bytes() == b"two" and two.read_bytes() == b"one"
+    collection.update_entry_paths({row.entry_id: row.output_path for row in result.entries})
+    # Both swap destinations must still be recognized by the collection's duplicate-path index.
+    batch = collection.begin_import(snapshot.import_sessions[0].mode)
+    for path in (one, two):
+        assert not collection.register_path(batch, path).added
+    collection.finalize_import(batch)
+    assert len(collection.snapshot().entries) == 4 and not store.discover().transactions
+
+
+def test_combined_keeps_the_original_object_at_its_independent_hard_link(runtime):
+    folder, store, executor = runtime
+    photo = _image(folder, "Photo.png")
+    alias = folder / "Alias.txt"
+    link(photo, alias)
+    old_identity, old_bytes = alias.stat().st_ino, alias.read_bytes()
+    snapshot = _collection(photo, alias).snapshot()
+    preflight = _combined_preflight(snapshot, _PHOTO, "Final_<Name>")
+
+    result = _execute_combined(executor, snapshot, _PHOTO, preflight)
+
+    assert not result.recovery_required, result
+    assert {row.outcome for row in result.entries} == {
+        RepackOutcome.RENAMED, RepackOutcome.INSTALLED,
+    }
+    retained = folder / "Final_Alias.txt"
+    assert retained.stat().st_ino == old_identity and retained.read_bytes() == old_bytes
+    assert (folder / "Final_Photo.jpg").stat().st_ino != old_identity
+    assert not photo.exists() and not alias.exists() and not store.discover().transactions
+
+
+@pytest.mark.parametrize("failure", ["conversion", "verification"])
+def test_combined_failure_blocks_dependent_but_runs_independent(runtime, monkeypatch, failure):
+    folder, store, executor = runtime
+    photo = _image(folder, "Source.png")
+    dependent = folder / "Source"
+    dependent.write_bytes(b"dependent")
+    independent = folder / "Notes.txt"
+    independent.write_bytes(b"independent")
+    snapshot = _collection(photo, dependent, independent).snapshot()
+    preflight = _combined_preflight(snapshot, _PHOTO, "<Name>.png")
+    original = photo.read_bytes()
+
+    def fail(source, options, directory, *, temporary_name):
+        if failure == "conversion":
+            return ConversionResult(ConversionStatus.FAILED, detail="encoder failed")
+        return _output(directory / temporary_name, image_format="PNG")
+
+    monkeypatch.setattr(execution, "convert_photo", fail)
+    result = _execute_combined(executor, snapshot, _PHOTO, preflight)
+
+    assert not result.recovery_required, result
+    by_name = {Path(row.source_path).name: row for row in result.entries}
+    assert by_name["Source.png"].outcome is (
+        RepackOutcome.CONVERSION_FAILED if failure == "conversion"
+        else RepackOutcome.VERIFICATION_FAILED
+    )
+    assert by_name["Source"].outcome is RepackOutcome.NOT_PROCESSED
+    assert photo.read_bytes() == original and dependent.read_bytes() == b"dependent"
+    assert (folder / "Notes.png.txt").read_bytes() == b"independent"
+    assert not store.discover().transactions and not list(folder.glob(".tidyfiles-*"))
+
+
+def test_combined_single_folder_uses_each_root_and_collision_subset(runtime):
+    folder, store, executor = runtime
+    roots = tuple(folder / name for name in ("One", "Two"))
+    for root in roots:
+        (root / "nested").mkdir(parents=True)
+    first, second = tuple(_image(root / "nested", "Source.png") for root in roots)
+    occupied = roots[0] / "Renamed.JPG"
+    occupied.write_bytes(b"unrelated exact entry")
+    collection = WorkingCollection()
+    discovery = FilesystemDiscovery(collection)
+    for root in roots:
+        _complete(discovery.begin_folder(root))
+    snapshot = collection.snapshot()
+    preflight = _combined_preflight(snapshot, _PHOTO, "Renamed", single_folder=True)
+
+    result = _execute_combined(executor, snapshot, _PHOTO, preflight)
+
+    assert not result.recovery_required, result
+    by_path = {Path(row.source_path): row for row in result.entries}
+    assert by_path[first].outcome is RepackOutcome.CONFLICT
+    assert occupied.read_bytes() == b"unrelated exact entry" and first.exists()
+    assert by_path[second].outcome is RepackOutcome.INSTALLED
+    assert Path(by_path[second].output_path) == roots[1] / "Renamed.jpg" and not second.exists()
+    assert not list(folder.rglob(".tidyfiles-*")) and not store.discover().transactions
+
+
+def test_combined_excludes_all_competing_destinations_and_keeps_noop(runtime):
+    folder, store, executor = runtime
+    one = _image(folder, "Photo.png")
+    two = _image(folder, "PHOTO.bmp", "BMP")
+    ordinary = folder / "Notes.txt"
+    ordinary.write_bytes(b"unchanged")
+    snapshot = _collection(one, two, ordinary).snapshot()
+    preflight = _combined_preflight(snapshot, _PHOTO, "<Name>.<Ext>")
+
+    result = _execute_combined(executor, snapshot, _PHOTO, preflight)
+
+    by_name = {Path(row.source_path).name: row for row in result.entries}
+    assert not result.recovery_required and not store.discover().transactions
+    assert by_name["Photo.png"].outcome is by_name["PHOTO.bmp"].outcome is RepackOutcome.CONFLICT
+    assert by_name["Notes.txt"].outcome is RepackOutcome.UNCHANGED
+    assert by_name["Notes.txt"].observation is not None
+    assert set(folder.iterdir()) == {one, two, ordinary}
+
+
+def test_combined_recovers_terminal_journal_with_occupied_source(runtime, monkeypatch):
+    folder, store, executor = runtime
+    photo = _image(folder, "Source.png")
+    dependent = folder / "Source"
+    dependent.write_bytes(b"dependent")
+    snapshot = _collection(photo, dependent).snapshot()
+    preflight = _combined_preflight(snapshot, _PHOTO, "<Name>.png")
+
+    def fail_retire(session):
+        raise OSError("terminal journal cleanup failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(journals.JournalSession, "_retire", fail_retire)
+        result = _execute_combined(executor, snapshot, _PHOTO, preflight)
+    assert result.recovery_required and result.transaction_id and result.combined
+    assert {row.outcome for row in result.entries} == {
+        RepackOutcome.RENAMED, RepackOutcome.INSTALLED,
+    }
+    assert photo.read_bytes() == b"dependent" and not dependent.exists()
+    with Image.open(folder / "Source.jpg") as output:
+        assert output.format == "JPEG"
+
+    recovered = executor.recover(result.transaction_id)
+
+    assert not recovered.recovery_required and recovered.combined, recovered
+    assert photo.read_bytes() == b"dependent"
+    assert not store.discover().transactions and not list(folder.glob(".tidyfiles-*"))
+
+
+@pytest.mark.parametrize("action", ["late_destination", "source_replacement", "native_placement"])
+def test_combined_revalidates_and_recovers_at_final_destination(runtime, monkeypatch, action):
+    folder, store, executor = runtime
+    source = _image(folder, "Input.png")
+    target, original = folder / "Final.jpg", folder / "Retained.png"
+    before = source.read_bytes()
+    snapshot = _collection(source).snapshot()
+    preflight = _combined_preflight(snapshot, _PHOTO, "Final")
+    prepare = executor._prepare
+    move = BoundRename.move
+
+    def change_after_verification(work):
+        prepared = prepare(work)
+        if action == "late_destination":
+            target.write_bytes(b"unrelated")
+        elif action == "source_replacement":
+            source.rename(original)
+            source.write_bytes(b"replacement")
+        return prepared
+
+    attempts = 0
+
+    def fail_installation(bound):
+        nonlocal attempts
+        attempts += 1
+        if action == "native_placement" and attempts == 2:
+            raise PermissionError("final placement failed")
+        return move(bound)
+
+    monkeypatch.setattr(executor, "_prepare", change_after_verification)
+    monkeypatch.setattr(BoundRename, "move", fail_installation)
+    result = _execute_combined(executor, snapshot, _PHOTO, preflight)
+
+    assert result.entries[0].output_path is None
+    assert not list(folder.glob(".tidyfiles-*"))
+    if action == "late_destination":
+        assert result.entries[0].outcome is RepackOutcome.CONFLICT
+        assert source.read_bytes() == before and target.read_bytes() == b"unrelated"
+    elif action == "source_replacement":
+        assert result.entries[0].outcome is RepackOutcome.STALE
+        assert source.read_bytes() == b"replacement" and original.read_bytes() == before
+    else:
+        assert result.entries[0].outcome is RepackOutcome.RECOVERED
+        assert source.read_bytes() == before and not target.exists()
+    assert result.recovery_required == (action == "source_replacement")
+    assert bool(store.discover().transactions) == result.recovery_required
+
+
+@pytest.mark.parametrize("point", ["output_verified", "before_installation", "before_retirement"])
+def test_combined_recovers_durable_boundaries(runtime, monkeypatch, point):
+    folder, store, executor = runtime
+    source = _image(folder, "Source.png")
+    target = folder / "Final.jpg"
+    before = source.read_bytes()
+    snapshot = _collection(source).snapshot()
+    preflight = _combined_preflight(snapshot, _PHOTO, "Final")
+    persist = journals.JournalSession._persist
+
+    def fail(session, updated):
+        if updated.entries[0].stage == point:
+            session._failed = True
+            raise journals.JournalError("checkpoint interrupted")
+        return persist(session, updated)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(journals.JournalSession, "_persist", fail)
+        result = _execute_combined(executor, snapshot, _PHOTO, preflight)
+    assert result.recovery_required and result.transaction_id
+    assert not executor.coordinator.busy
+    row = store.discover().transactions[0].locations[0].record.entries[0]
+    if point == "output_verified":
+        # Without durably recorded ownership, recovery cannot delete an observed temporary file.
+        assert source.read_bytes() == before and Path(row.temporary_path).exists()
+        for _ in range(2):
+            assert executor.recover(result.transaction_id).recovery_required
+        return
+    recovered = executor.recover(result.transaction_id)
+    assert not recovered.recovery_required, recovered
+    if point == "before_installation":
+        assert recovered.entries[0].outcome is RepackOutcome.RECOVERED
+        assert source.read_bytes() == before and not target.exists()
+    else:
+        assert recovered.entries[0].outcome is RepackOutcome.INSTALLED
+        assert target.is_file() and not source.exists()
+    assert not executor.recover(result.transaction_id).recovery_required
+    assert not list(folder.glob(".tidyfiles-*")) and not store.discover().transactions
 
 
 def test_photo_replacement_and_equivalent_format(runtime):

@@ -15,7 +15,8 @@ media columns to import. M4-E connects integrity verification and explicit
 Purge. M5-A adds persistent Repacker preferences and read-only format eligibility.
 M5-B adds standalone photo encoding to temporary outputs. M5-C adds video and
 audio conversion. M5-D adds independently verified, journaled standalone batch
-execution and service-level recovery. Desktop previews and controls remain planned.
+execution and service-level recovery. M5-E connects the standalone desktop
+workflow. M5-F connects combined processing to Bulk Rename.
 See `docs/FILENAME_ENGINE_COVERAGE.md` for the decision-by-decision audit and
 historical verification record.
 
@@ -75,6 +76,9 @@ startup recovery notices, and managed Trash cleanup.
 | M5-B | Implemented | Pillow photo conversion to owned temporary outputs (DD-099). |
 | M5-C | Implemented | Portable FFmpeg and FFprobe video and audio conversion to reserved temporary outputs (DD-097, DD-098, DD-100). |
 | M5-D | Implemented | Standalone Repacker batch execution, mandatory output verification, guarded installation and retirement, and recovery (DD-016, DD-017, DD-086). |
+| M5-E | Implemented | Standalone Repacker settings, filtering, previews, destination review, background execution, collection refresh, and recovery retry. |
+| M5-F | Implemented | Combined Bulk Rename preview, final destination review, verified repacking and renaming under one journal, final-path Post-verify, and Auto-clean. |
+| M5-G | Pending | End-to-end owner acceptance for the Repacker workflows. |
 | M6 | Planned | Complete GUI workflows, settings, profiles, shortcuts, themes, and persistent layout. |
 | M6.1 | Planned | Targeted maintainability review after M6 and before M7. Use implemented features and their dependencies to determine which changes are justified. |
 | M6.2 | Planned | Public documentation sanitization and repository audit after M6.1 and before M7; required before the first stable v1.0.0 release. |
@@ -1348,6 +1352,52 @@ and 27 opt-in portable media tests. The full suite includes the large rename
 regression omitted from the focused rename run. Ruff, compileall, pip check,
 and Git whitespace checks passed. Live Pylance Basic diagnostics were
 unavailable because the Windows automation connection could not be established.
+
+## M5-E — Standalone Repacker desktop workflow
+
+The Repacker tab displays only DD-096 eligible entries and previews their
+canonical output names. The shared collection retains ineligible files.
+Settings persist independent photo, video, and audio choices. Repack reviews
+destinations in the background before invoking the M5-D executor. Changed
+plans and collision-only subsets require confirmation in the existing dialog.
+
+Installed outputs refresh the shared entry paths, sizes, identities, and
+media metadata. Post-verify uses final paths before eligible Auto-clean.
+Auto-clean clears completed entries while leaving unsuccessful ones available
+for review. Physical cleanup still requires complete success. Existing
+startup inspection presents Repacker recovery evidence and supports an
+explicit retry of a selected unresolved transaction.
+
+Combined processing and manual acceptance were pending at this checkpoint.
+
+The starting M5-D commit `a8d20f1` passed
+[Windows CI run 46226526867](https://github.com/hectordoesgorug/TidyFiles/actions/runs/46226526867).
+M5-E local Windows verification on Python 3.13.17 passed all 970 tests in the
+full suite, 11 focused GUI tests, and 230 focused service and media tests,
+including all 27 opt-in real-media cases. Ruff, compileall, pip check, and Git
+whitespace checks passed. The desktop workflows ran through scripted Tk
+checks. Live visual inspection and Pylance Basic diagnostics were unavailable.
+
+## M5-F — Combined Rename + Repack
+
+Bulk Rename previews eligible conversions using the current Repacker settings.
+The existing planner reviews final filenames, dependency groups and independent
+Single Folder roots. Mandatory verification precedes original protection, and
+verified temporary outputs install at the reviewed final paths in the same
+transaction as rename-only files. Selected recovery retry handles interrupted
+combined transactions through the existing journal. Post-verify and Auto-clean
+follow collection outcomes at the final paths.
+
+The destination policy remains same-volume per import root. FFmpeg keeps its
+automatic stream selection and can omit secondary streams. Photo encoders can
+omit metadata or additional frames. Formal owner acceptance remains in M5-G.
+
+Local Windows verification on Python 3.13.17 passed all 989 tests in the full
+suite, 375 focused tests including scripted Tk workflows, and all 29 opt-in
+real-media tests. Ruff, compileall, pip check, and Git whitespace checks passed.
+Real-media cases exercised photo, video, and audio together and an audio-only
+combined batch. The Windows inspection connection was unavailable for live
+visual and Pylance Basic checks.
 
 ## M6.1 — Targeted maintainability review
 

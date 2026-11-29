@@ -31,6 +31,7 @@ from tidyfiles.execution_preflight import PreflightResult, PreflightState
 from tidyfiles.filename_integration import EvaluationState
 from tidyfiles.modifying_jobs import ModifyingJobCoordinator
 from tidyfiles.recovery import RecoveryGuard
+from tidyfiles.repacker import evaluate_repacking
 from tidyfiles.transaction_journal import JournalSession, JournalStore
 from tidyfiles.transaction_record import (
     EntryOutcome,
@@ -161,7 +162,9 @@ def _new_staging_path(source_path: str) -> str:
     return ntpath.join(ntpath.dirname(source_path), f".tidyfiles-{uuid4().hex}.tmp")
 
 
-def _validate_scope(preflight: PreflightResult, authorized: RenameScope | None) -> DestinationPlan:
+def _validate_scope(
+    preflight: PreflightResult, authorized: RenameScope | None, *, allow_repacking: bool = False,
+) -> DestinationPlan:
     plan = preflight.fresh_plan
     evaluation = preflight.fresh_evaluation
     incomplete_ids = tuple(
@@ -198,6 +201,12 @@ def _validate_scope(preflight: PreflightResult, authorized: RenameScope | None) 
         or plan.excluded_entry_ids != authorized.excluded_entry_ids
     ):
         raise ValueError("The execution plan differs from the authorized scope")
+    preferences = plan.evaluation_settings.repacker_preferences
+    if not allow_repacking and preferences is not None and any(
+        evaluate_repacking(ntpath.basename(row.source_path), preferences).requires_repacking
+        for row in plan.entries
+    ):
+        raise ValueError("The authorized plan requires verified repacking")
     return plan
 
 

@@ -32,8 +32,9 @@ well as pytest and Ruff.
 The window opens with an empty file table. Add Files and Add Folder populate
 the shared collection. Bulk Rename supports live previews, background preflight,
 and journaled execution, including Single Folder. Duplicate Checker is on by
-default and uses xxHash128 with four hash workers. Changes in Settings apply
-to the next import. Repacking is planned. In a source checkout, writable
+default and uses xxHash128 with four hash workers. Duplicate settings apply
+to the next import. Enable categories and choose output formats in Settings,
+then use the standalone Repacker tab. In a source checkout, writable
 repository storage is preferred for the log. Git ignores configuration and
 log files. Close the window normally to release the single-instance guard.
 

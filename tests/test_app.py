@@ -733,7 +733,7 @@ def test_exact_duplicate_workflow(tmp_path, monkeypatch, caplog, choice):
         storage.managed_trash_path.cache_clear()
 
 
-def _run_gui_test_in_isolated_process(test_name: str) -> bool:
+def _run_gui_test_in_isolated_process(test_name: str, file: str = __file__) -> bool:
     marker = "TIDYFILES_ISOLATED_GUI_TEST"
     if os.environ.get(marker) == test_name:
         return False
@@ -744,7 +744,7 @@ def _run_gui_test_in_isolated_process(test_name: str) -> bool:
             sys.executable,
             "-m",
             "pytest",
-            f"{Path(__file__).resolve()}::{test_name}",
+            f"{Path(file).resolve()}::{test_name}",
             "-q",
         ],
         capture_output=True,
@@ -1391,10 +1391,13 @@ def test_main_window_collection_columns_import_and_persistence(
             app.tabs.set("Repacker")
             app._on_mode_change()
             assert app.active_mode == "Repacker"
-            assert app.tree.selection() == prior_selection
+            assert not app.tree.get_children("")
             app.cancel_import()
             release_walk.set()
             wait_for_import()
+            assert not app.tree.get_children("")
+            app.tabs.set("Bulk Rename")
+            app._on_mode_change()
         finally:
             release_walk.set()
         after_cancel = app.collection.snapshot()

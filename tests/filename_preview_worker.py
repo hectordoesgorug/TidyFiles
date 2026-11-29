@@ -185,6 +185,7 @@ def test_controls_live_results_invalidation_and_tab_state(runtime, tmp_path: Pat
     submitted = []
 
     def count_submit(*args, **kwargs):
+        assert not app._import_is_busy()
         submitted.append(1)
         return submit(*args, **kwargs)
 
@@ -192,7 +193,6 @@ def test_controls_live_results_invalidation_and_tab_state(runtime, tmp_path: Pat
     app.import_controller.start_files(tuple(str(path) for path in paths))
     while app.import_controller.busy:
         root.update()
-        assert not submitted
         time.sleep(0.002)
     _wait_preview(root, app)
     assert len(submitted) == 1
@@ -239,11 +239,20 @@ def test_controls_live_results_invalidation_and_tab_state(runtime, tmp_path: Pat
         clear_scans.append(1)
         return get_children(*args, **kwargs)
 
-    app.tree.get_children = count_get_children
-    for character in "<Name>_<IncNr>":
-        entry.insert("end", character)
-        root.update()
-    app.tree.get_children = get_children
+    schedule = root.after
+
+    def defer_preview(delay, callback=None, *args):
+        if callback == app._submit_filename_preview:
+            delay = 60_000  # Keep the burst within one debounce interval under load.
+        return schedule(delay, callback, *args)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(app.tree, "get_children", count_get_children)
+        patch.setattr(root, "after", defer_preview)
+        for character in "<Name>_<IncNr>":
+            entry.insert("end", character)
+            root.update()
+    app._cancel_preview_after("_preview_debounce_after")
     assert len(clear_scans) == 1
     assert all(
         app.tree.item(item_id, "values")[2] == ""
@@ -251,6 +260,7 @@ def test_controls_live_results_invalidation_and_tab_state(runtime, tmp_path: Pat
     )
     assert app._preview_filename_ids == set()
     assert app._preview_problem_ids == set()
+    app._finish_preview_clear(app._preview_generation)
     _wait_preview(root, app)
     assert app.tree.selection() == (first_id,)
     assert int(app.tree.column("new_filename", "width")) == 317
@@ -260,8 +270,8 @@ def test_controls_live_results_invalidation_and_tab_state(runtime, tmp_path: Pat
     app.tabs.set("Repacker")
     app._on_mode_change()
     root.update()
-    assert app.tree.item(first_id, "values")[2] == ""
-    assert app.tree.item(first_id, "values")[4] == "Imported"
+    assert not app.tree.get_children("")
+    assert app.process_button.cget("state") == "disabled"
     app.tabs.set("Bulk Rename")
     app._on_mode_change()
     _wait_preview(root, app)

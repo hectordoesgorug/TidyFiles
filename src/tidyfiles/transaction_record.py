@@ -90,6 +90,7 @@ class TransactionRecord:
     state: TransactionState
     entries: tuple[TransactionEntry, ...]
     failure: str | None = None
+    combined: bool = False
 
     @classmethod
     def prepared(
@@ -328,7 +329,7 @@ def _entry_to_json(entry: TransactionEntry) -> dict:
 
 
 def _record_to_json(record: TransactionRecord, rows: list[dict]) -> dict:
-    return {
+    data = {
         "schema_version": SCHEMA_VERSION,
         "transaction_id": str(record.transaction_id),
         "operation": record.operation.value,
@@ -338,6 +339,9 @@ def _record_to_json(record: TransactionRecord, rows: list[dict]) -> dict:
         "failure": record.failure,
         "entries": rows,
     }
+    if record.combined:
+        data["combined"] = True
+    return data
 
 
 def record_to_json(record: TransactionRecord) -> dict:
@@ -390,6 +394,10 @@ def _entry_from_json(value: object) -> TransactionEntry:
 
 
 def _record_fields(value: object) -> dict:
+    combined = False
+    if isinstance(value, dict) and "combined" in value:
+        value = dict(value)
+        combined = _boolean(value.pop("combined"))
     data = _fields(
         value,
         "schema_version",
@@ -405,7 +413,7 @@ def _record_fields(value: object) -> dict:
         raise ValueError("Unsupported journal schema version")
     if not isinstance(data["entries"], list) or not data["entries"]:
         raise ValueError("A transaction requires an ordered, nonempty scope")
-    return data
+    return {**data, "combined": combined}
 
 
 def _record_from_entries(data: dict, entries: tuple[TransactionEntry, ...]) -> TransactionRecord:
@@ -422,7 +430,10 @@ def _record_from_entries(data: dict, entries: tuple[TransactionEntry, ...]) -> T
         TransactionState(data["state"]),
         entries,
         _optional_text(data["failure"]),
+        data["combined"],
     )
+    if record.combined and record.operation is not OperationType.REPACK:
+        raise ValueError("Combined processing requires a Repacker transaction")
     terminal = record.state in {TransactionState.FINALIZED, TransactionState.FAILED_SAFE}
     for entry in record.entries:
         if entry.temporary_observation is not None and record.operation is not OperationType.REPACK:
@@ -564,7 +575,10 @@ def validate_verification(
         and observed.volume_guid != entry.source_observation.volume_guid
     ):
         raise ValueError("Same-volume Trash verification requires the original volume")
-    if original or operation in (OperationType.RENAME, OperationType.TRASH):
+    if (
+        original or operation in (OperationType.RENAME, OperationType.TRASH)
+        or operation is OperationType.REPACK and entry.temporary_path is None
+    ):
         source, verified = entry.source_observation.object_metadata, observed.object_metadata
         assert source is not None and verified is not None
         if (

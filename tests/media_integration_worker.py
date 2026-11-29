@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 from test_perceptual_analysis import _SETTINGS, _collection
+from test_repack_executor import _combined_preflight, _execute_combined
 
 import tidyfiles.media_tools as media
 from tidyfiles.config import default_config, get_repacker_preferences
@@ -85,6 +86,57 @@ def test_real_repack_batch_and_verified_retirement(local_tools, tmp_path, audio_
         with Image.open(photo.with_suffix(".jpg")) as image:
             image.load()
             assert image.format == "JPEG" and image.size == (24, 12)
+    assert not list(tmp_path.glob(".tidyfiles-*")) and not store.discover().transactions
+
+
+@pytest.mark.parametrize("audio_only", [False, True])
+def test_real_combined_batch_uses_final_names_and_retires_originals(local_tools, tmp_path,
+                                                                    audio_only):
+    _, tools = local_tools
+    assert tools.ffmpeg.path is not None and tools.ffprobe.path is not None
+    portable, local = tmp_path / "portable", tmp_path / "local"
+    portable.mkdir()
+    local.mkdir()
+    store = JournalStore(app_dir=portable, local_app_data=local)
+    audio, video, photo = (tmp_path / name for name in ("tone.flac", "clip.mkv", "photo.png"))
+    with Image.new("RGB", (24, 12), "green") as image:
+        image.save(photo)
+    _create_video(tools.ffmpeg.path, video, "testsrc2=s=64x48:r=5:d=1")
+    media.run_media_command(
+        tools.ffmpeg.path, ("-v", "error", "-f", "lavfi", "-i", "sine=duration=1",
+                            "-c:a", "flac", str(audio)), timeout=15,
+    )
+    default = get_repacker_preferences(default_config())
+    preferences = replace(
+        default, photo=replace(default.photo, enabled=not audio_only),
+        video=replace(default.video, enabled=not audio_only),
+        audio=replace(default.audio, enabled=True),
+    )
+    snapshot = _collection(audio, video, photo).snapshot()
+    preflight = _combined_preflight(snapshot, preferences, "Final_<Name>_<Ext>.<Ext>")
+    executor = RepackExecutor(ModifyingJobCoordinator(), store)
+
+    result = _execute_combined(executor, snapshot, preferences, preflight)
+
+    assert not result.recovery_required, result
+    names = {Path(row.output_path).name: row.outcome for row in result.entries}
+    other = RepackOutcome.RENAMED if audio_only else RepackOutcome.INSTALLED
+    assert names == {
+        "Final_tone_flac.mp3": RepackOutcome.INSTALLED,
+        ("Final_clip_mkv.mkv" if audio_only else "Final_clip_mkv.mp4"): other,
+        ("Final_photo_png.png" if audio_only else "Final_photo_png.jpg"): other,
+    }
+    assert not any(path.exists() for path in (audio, video, photo))
+    assert _inspect_output(tools.ffprobe.path, tmp_path / "Final_tone_flac.mp3")[
+        "streams"
+    ][0]["codec_name"] == "mp3"
+    if not audio_only:
+        assert _inspect_output(tools.ffprobe.path, tmp_path / "Final_clip_mkv.mp4")[
+            "streams"
+        ][0]["codec_name"] == "mpeg4"
+        with Image.open(tmp_path / "Final_photo_png.jpg") as image:
+            image.load()
+            assert image.format == "JPEG"
     assert not list(tmp_path.glob(".tidyfiles-*")) and not store.discover().transactions
 
 

@@ -314,9 +314,9 @@ finally:
         time.sleep(0.11)
         root.update()
         assert app.collection.snapshot().sort_preferences == current_preferences
-        assert app.tree.get_children("") == (() if mode == "Duplicate Finder" else displayed_order)
+        assert app.tree.get_children("") == (displayed_order if mode == "Bulk Rename" else ())
         assert app.tree.selection() == (
-            () if mode == "Duplicate Finder" else (str(selected.entry_id),)
+            (str(selected.entry_id),) if mode == "Bulk Rename" else ()
         )
         assert app.sort_choice.get() == _SORT_LABELS[current_preferences.criterion]
         assert app.sort_direction_button.cget("text") == (
@@ -1102,6 +1102,8 @@ def test_sort_preference_save_failure_preserves_existing_config(
         assert "preference could not be saved" in app.status.cget("text")
     finally:
         app.clear_all()
+        app.tabs.set("Bulk Rename")
+        app._on_mode_change()
 
 
 def test_close_during_active_discovery_restores_prior_view_before_shutdown(

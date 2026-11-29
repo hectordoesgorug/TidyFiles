@@ -16,7 +16,9 @@ displayed scope and starts mandatory fresh preflight; a passing unchanged plan
 proceeds to journaled Windows renaming. Collision-only subsets and changed
 plans require review, and incomplete imports require acknowledgment. Clear
 Trash requires explicit permanent-deletion confirmation. Deduplicate authorizes
-managed Trash transfer of verified redundant paths. Repack remains disabled.
+managed Trash transfer of verified redundant paths. Repack authorizes the
+displayed standalone conversion scope and requires fresh destination review
+when observations change or a collision-only subset is available.
 
 Auto-clean is an optional default-off setting with a permanent-deletion
 disclosure. It runs only after complete rename success, uses the original
@@ -85,8 +87,9 @@ UI option only; no counter analysis runs.
   not rescan folders or change collection membership. Parser errors invalidate
   every row; file-specific errors affect only their rows visually but invalidate
   the full rename batch. A valid preview is not permission or readiness to
-  rename files. Process is available only for a current valid evaluation;
-  Repack remains disabled. Preview evaluation leaves file contents and source
+  rename files. Bulk Rename Process is available for a current valid evaluation.
+  Repacker previews use eligibility and the intended target extension. Preview
+  evaluation leaves file contents and source
   files untouched.
 
 ## Destination planning observations
@@ -450,13 +453,32 @@ that records a temporary file's identity, the service preserves that file
 for inspection. Uncertain identities, collisions, cleanup denials, and failed
 journal writes can leave a transaction unresolved. Repeated recovery attempts
 remain bounded by current observations and never replace occupied paths.
+The existing recovery dialog offers an explicit retry for a selected
+unresolved Repacker transaction and disables clearing its unresolved record.
 
-## Planned safety components
+## Combined Rename + Repack
 
-The following remain unimplemented:
+Bulk Rename runs the existing collision review and preflight on the evaluated
+final filenames. Each Single Folder destination remains in its import root on
+the source volume. The job stages conversions beside their original sources.
+An occupied same-stem conversion filename matters only if the filename is
+also a planned final destination.
 
-- Verified Repacker installation at cross-volume destinations in later workflows.
-- Desktop integration for Repacker execution and recovery reporting.
+Mandatory verification and durable output identity checkpoints precede source
+protection. If another reviewed source owns a final path, it must vacate that
+path before installation. For a swap or cycle, all original entries move
+to protected staging before final installation. Every move checks the
+expected native source and current target vacancy. If a conversion fails,
+its original remains recoverable and dependent moves are blocked. Independent
+files can still finish.
+
+The executor confirms the installed file and pins it against changes before
+retiring a protected original. Recovery verifies any installed output before
+finishing a pending retirement and restores an original only to its vacant
+source location. When identities, staging ownership or placement remain
+uncertain, the existing journal retains the affected paths for inspection.
+Physical Auto-clean runs only after complete success and any optional final-path
+Post-verify. It preserves unresolved transaction artifacts.
 
 Future filesystem work must independently validate a complete destination plan,
 revalidate before mutation, avoid unauthorized overwrites and deletion, and use

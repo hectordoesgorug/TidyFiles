@@ -26,9 +26,9 @@ session-only. Expression and file-specific errors are shown in the preview;
 Process uses the live filename preview as the review interface and runs fresh
 preflight before renaming. Duplicate checking includes exact exclusion and
 optional perceptual review. Integrity verification and Purge are available.
-The Repacker service can convert and verify photo, video, and audio outputs,
-then install them beside their sources using a recoverable transaction.
-Repacking through the desktop interface is planned.
+The **Repacker** tab converts photo, video, and audio files beside their
+sources using recoverable transactions. **Bulk Rename** also converts eligible
+files when their Repacker categories are enabled.
 The application is not production-ready.
 
 Use Ctrl+A in the table to select all rows and Delete to remove selected
@@ -86,8 +86,9 @@ Refresh Preview retries that rebuild before Process becomes available.
 
 Clicking Process authorizes the displayed operation scope. For an ordinary,
 conflict-free plan, background preflight proceeds directly to journaled Windows
-renaming when it passes unchanged. Process supports ordinary rename and Single
-Folder destinations. Collision-only partial processing and changed plans
+renaming when it passes unchanged. Process supports ordinary and combined
+processing with Single Folder destinations. Each import root is flattened
+independently. Collision-only partial processing and changed plans
 require review; filename-format errors block the full batch, and incomplete
 imports require acknowledgment. Preparation runs outside Tk and can be
 canceled. Active filesystem modification cannot be canceled, and normal
@@ -105,18 +106,67 @@ The other outcomes are **Corrupted**, **Unsupported**, **Inaccessible**, and
 
 Startup displays unresolved transaction recovery details without restoring,
 moving, or deleting files. Clear Recovery Records requires confirmation and
-removes selected recovery information without changing affected files. Clear
+removes selected recovery information without changing affected files.
+Select an unresolved Repacker transaction and use **Retry Repacker recovery**
+to recheck the recorded paths. Its recovery record stays protected while the
+transaction is unresolved. Clear
 Trash requires confirmation for the inspected files and removable directories in
 recognized managed batches. Items that arrive after inspection are preserved.
 Auto-clean and Auto-Clear Trash are separate,
-default-off settings. Auto-clean runs only after complete rename success from
+default-off settings. Filesystem Auto-clean runs only after complete processing success from
 explicit Add Folder roots; Auto-Clear Trash runs only after normal exit and
 warns only if it encounters errors or leaves content behind.
 
+## Rename + Repack
+
+Enable the categories you want in **Settings → Repacker**, then use the
+existing Bulk Rename format and **Process** action. The preview refreshes when
+the settings change. With JPEG selected, `<Name>_<Ext>.<Ext>` previews
+`Holiday.png` as `Holiday_png.jpg`. The embedded token uses the source
+extension and the terminal token uses the output extension. Files in an
+equivalent format and files in disabled categories follow the ordinary
+rename rules.
+
+TidyFiles prepares and verifies conversions before renaming. It checks
+collisions against the final destinations and safely installs verified
+outputs there. Single Folder still works within each original import root
+on its own volume. An unsuccessful conversion leaves the original recoverable
+and prevents dependent moves. Independent files can continue.
+
+Optional **Post-verify** checks the final paths before **Auto-clean**. If
+Auto-clean is enabled, completed entries leave the collection. Otherwise they
+remain under their final paths with refreshed metadata. Failed and unresolved
+entries remain listed. Use **Retry Repacker recovery** for a selected
+interrupted combined transaction.
+
+## Standalone Repacker
+
+In **Settings → Repacker**, enable the categories you want to convert, choose
+their output formats, and set their independent worker counts from 1 to 8.
+All categories start off with four workers. Defaults are JPEG, MP4, and MP3.
+Photo also supports PNG and TIFF, video supports MKV, and audio supports WAV.
+Settings save as you change them. [Supported input extensions](docs/ARCHITECTURE.md#repacker-configuration-and-format-eligibility)
+
+The **Repacker** tab shows eligible files from the shared collection, in the
+current collection order. It previews the original stem with the target
+extension. For example, `Photo.png` becomes `Photo.jpg`. Equivalent extensions
+such as `.jpeg` for JPEG stay out of this view. Click **Repack** to check and
+process the displayed plan. A changed plan or a collision-only subset requires
+review. Video and audio need the portable tools for conversion and mandatory
+verification. Photos can be repacked without the portable tools.
+
+Verified outputs install beside their sources. Successful files remain in the
+shared collection under their new paths unless **Auto-clean** is enabled.
+Failed and unresolved files remain listed. **Post-verify**, when enabled,
+checks installed outputs before Auto-clean. Filesystem Auto-clean still requires
+a complete successful batch. FFmpeg can omit secondary streams, and photo
+conversions can omit metadata or additional frames.
+
 ## Optional media tools
 
-Video perceptual hashing requires local `ffmpeg.exe` and `ffprobe.exe`. Audio
-and video verification and their metadata columns use `ffprobe.exe`.
+Video perceptual hashing and video and audio repacking require local
+`ffmpeg.exe` and `ffprobe.exe`. Audio and video verification and their metadata
+columns use `ffprobe.exe`.
 The recommended Windows
 x64 reference is Gyan's FFmpeg 9.1 Essentials ZIP. Other
 compatible versions are accepted. [FFmpeg downloads](https://ffmpeg.org/download.html)

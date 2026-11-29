@@ -526,35 +526,44 @@ class WorkingCollection:
         self._revision += 1
         return True
 
-    def move_up(self, entry_ids: Sequence[UUID]) -> bool:
+    def set_visible_order(self, entry_ids: Sequence[UUID], visible: set[UUID]) -> bool:
+        if len(entry_ids) != len(visible) or set(entry_ids) != visible:
+            raise ValueError("order must contain every visible entry exactly once")
+        ordered = iter(entry_ids)
+        return self.set_order(tuple(next(ordered) if item in visible else item
+                                    for item in self._entry_order))
+
+    def move_up(self, entry_ids: Sequence[UUID], *, visible: set[UUID] | None = None) -> bool:
         selected = set(entry_ids)
-        order = self._manual_order()
+        order = self._manual_order(visible)
         for index in range(1, len(order)):
             if order[index] in selected and order[index - 1] not in selected:
                 order[index - 1], order[index] = order[index], order[index - 1]
-        return self._set_manual_order(order)
+        return self._set_manual_order(order, visible)
 
-    def move_down(self, entry_ids: Sequence[UUID]) -> bool:
+    def move_down(self, entry_ids: Sequence[UUID], *, visible: set[UUID] | None = None) -> bool:
         selected = set(entry_ids)
-        order = self._manual_order()
+        order = self._manual_order(visible)
         for index in range(len(order) - 2, -1, -1):
             if order[index] in selected and order[index + 1] not in selected:
                 order[index], order[index + 1] = order[index + 1], order[index]
-        return self._set_manual_order(order)
+        return self._set_manual_order(order, visible)
 
-    def move_to_top(self, entry_ids: Sequence[UUID]) -> bool:
+    def move_to_top(self, entry_ids: Sequence[UUID], *, visible: set[UUID] | None = None) -> bool:
         selected = set(entry_ids)
-        order = self._manual_order()
+        order = self._manual_order(visible)
         selected_order = [entry_id for entry_id in order if entry_id in selected]
         remaining = [entry_id for entry_id in order if entry_id not in selected]
-        return self._set_manual_order([*selected_order, *remaining])
+        return self._set_manual_order([*selected_order, *remaining], visible)
 
-    def move_to_bottom(self, entry_ids: Sequence[UUID]) -> bool:
+    def move_to_bottom(
+        self, entry_ids: Sequence[UUID], *, visible: set[UUID] | None = None
+    ) -> bool:
         selected = set(entry_ids)
-        order = self._manual_order()
+        order = self._manual_order(visible)
         selected_order = [entry_id for entry_id in order if entry_id in selected]
         remaining = [entry_id for entry_id in order if entry_id not in selected]
-        return self._set_manual_order([*remaining, *selected_order])
+        return self._set_manual_order([*remaining, *selected_order], visible)
 
     def apply_sorting(
         self,
@@ -627,7 +636,13 @@ class WorkingCollection:
         self._revision += 1
         return removed
 
-    def update_entry_paths(self, paths: Mapping[UUID, str]) -> tuple[CollectionEntry, ...]:
+    def update_entry_paths(
+        self,
+        paths: Mapping[UUID, str],
+        *,
+        refreshed: Mapping[UUID, tuple[FileMetadataSnapshot, FileSystemIdentitySnapshot]]
+        | None = None,
+    ) -> tuple[CollectionEntry, ...]:
         """Refresh retained entries after an operation verified their current paths."""
         self._require_idle("update entry paths")
         if not paths:
@@ -643,6 +658,9 @@ class WorkingCollection:
             if not filename:
                 raise ValueError("updated paths must identify files")
             parent = ntpath.dirname(path.rstrip("\\/")) or None
+            metadata, identity = (refreshed or {}).get(
+                entry_id, (current.metadata, current.filesystem_identity),
+            )
             replacements[entry_id] = replace(
                 current,
                 source_path=path,
@@ -652,6 +670,8 @@ class WorkingCollection:
                 parent_path=parent,
                 parent_name=_path_name(parent) if parent is not None else None,
                 parent_identity=normalize_windows_path(parent) if parent is not None else None,
+                metadata=metadata,
+                filesystem_identity=identity,
             )
 
         occupied = {
@@ -671,9 +691,9 @@ class WorkingCollection:
         if not changed:
             return ()
         for entry in changed:
+            self._path_entries.pop(self._entries[entry.entry_id].normalized_path_key)
+        for entry in changed:
             entry_id = entry.entry_id
-            current = self._entries[entry_id]
-            self._path_entries.pop(current.normalized_path_key)
             self._entries[entry_id] = entry
             self._path_entries[entry.normalized_path_key] = entry.entry_id
         self._revision += 1
@@ -752,11 +772,15 @@ class WorkingCollection:
         """Return whether a result snapshot still matches this collection revision."""
         return snapshot.collection_id == self._collection_id and snapshot.revision == self._revision
 
-    def _manual_order(self) -> list[UUID]:
+    def _manual_order(self, visible: set[UUID] | None = None) -> list[UUID]:
         self._require_idle("reorder")
-        return list(self._entry_order)
+        return list(self._entry_order) if visible is None else [
+            item for item in self._entry_order if item in visible
+        ]
 
-    def _set_manual_order(self, order: list[UUID]) -> bool:
+    def _set_manual_order(self, order: list[UUID], visible: set[UUID] | None = None) -> bool:
+        if visible is not None:
+            return self.set_visible_order(order, visible)
         if order == self._entry_order:
             return False
         self._entry_order = order
