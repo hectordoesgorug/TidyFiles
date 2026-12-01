@@ -2,90 +2,60 @@
 
 ## Current status
 
-M0 through M4 are complete. The application opens with an empty collection.
-The M1 parser, evaluator, extension resolution, and pure filename validation
-include M1-D.12's DD-061 parser diagnostic correction. They remain
-pure filename-engine components; M2-D and M2-E4 connect them to read-only
-evaluation and GUI previews. M3-G connects reviewed, journaled Bulk Rename and
-managed Trash cleanup to the desktop interface. M4-A implements exact duplicate
-analysis, and M4-B connects processing exclusions, the Duplicate Finder view,
-and explicit Deduplicate. M4-C adds the perceptual engine and portable
-media-tool settings. M4-D connects probable duplicate review and progressive
-media columns to import. M4-E connects integrity verification and explicit
-Purge. M5-A adds persistent Repacker preferences and read-only format eligibility.
-M5-B adds standalone photo encoding to temporary outputs. M5-C adds video and
-audio conversion. M5-D adds independently verified, journaled standalone batch
-execution and service-level recovery. M5-E connects the standalone desktop
-workflow. M5-F connects combined processing to Bulk Rename.
-See `docs/FILENAME_ENGINE_COVERAGE.md` for the decision-by-decision audit and
-historical verification record.
-
-M2-A adds the GUI-independent shared working collection and import-session
-lifecycle. M2-B adds bounded read-only discovery, metadata snapshots, exclusions,
-cooperative cancellation, and incomplete-import records; M2-E2 connects it to
-explicit Add Files and Add Folder requests. M2-C adds deterministic sorting,
-manual ordering, non-destructive row management, persistent sort preferences,
-and snapshot revision checks. M2-D adds bounded directory counts, ordered
-filename evaluation, request-currency checks, progress, and cancellation.
-
-M2-E1 adds the shared main window and per-mode column customization. M2-E2
-connects progressive imports, M2-E3 connects collection management, and M2-E4
-connects session-only format controls and live read-only filename previews.
-M2-E5 improves large-table updates, clarifies preview status and refresh
-behavior, and adds lifecycle regression coverage. M2 is complete. M3-A adds a
-standalone read-only destination planner. M3-B adds read-only preflight for
-reviewed plans. M3-C adds journals, recovery discovery, and exclusive job
-coordination. M3-D adds a standalone Windows rename executor, M3-E adds
-standalone managed Trash transfers, and M3-F adds read-only recovery inspection,
-overlap protection, and guarded cleanup services. M3-G connects Bulk Rename,
-startup recovery notices, and managed Trash cleanup.
+M0 through M4 are complete. The desktop application starts with an empty
+collection and supports progressive import, sorting, read-only filename
+previews, journaled Bulk Rename, and managed Trash. Exact and perceptual
+duplicate analysis and optional integrity verification integrate with import.
+The Repacker supports standalone and combined photo, video, and audio
+processing with verified installation and recovery. Manual Repacker
+acceptance testing remains pending. [Filename engine audit](FILENAME_ENGINE_COVERAGE.md)
 
 | Milestone | Status | Scope |
 | --- | --- | --- |
 | M0-A | Complete | Baseline repository and legacy-reference inspection. |
 | M0-B | Complete | Python project foundation, tests, portable storage, configuration, rotating logging, single-instance protection, and Windows CI. |
 | M0-C | Complete | Minimal CustomTkinter shell with three tabs and an empty shared Treeview. |
-| M1 | Complete | Pure parser/evaluator, extension resolution, and filename validation, including the M1-D.12 DD-061 diagnostic correction. Application and filesystem integration remain outside M1. |
-| M2 | Complete | Collection, discovery, management, filename integration and GUI previews accepted by the owner. |
+| M1 | Complete | Pure parser and evaluator, extension resolution, and filename validation. Parse diagnostics retain the full expression. |
+| M2 | Complete | Collection, discovery, management, filename integration, and GUI previews. |
 | M2-D | Complete | Collection-backed filename evaluation, physical directory counts, bounded metadata cache, structured diagnostics, request currency, background progress and cancellation. |
 | M2-E | Complete | Shared collection, import, management, and preview GUI. |
 | M2-E1 | Complete | Main-window layout, shared empty collection presentation, context-specific columns, and persisted appearance and geometry preferences. |
 | M2-E2 | Complete | Native import controls, progressive discovery, cancellation, ordering, and incomplete-import reporting. |
 | M2-E3 | Complete | Shared sorting controls and preference persistence, manual ordering and drag-and-drop, selection shortcuts, row context actions, non-destructive removal and clearing, and collection-change notifications. |
 | M2-E4 | Complete | Session-only live filename-format controls, token insertion and reference, background ordered previews, structured diagnostics, metadata refresh, and stale-result protection. |
-| M2-E5 | Complete | Targeted large-table optimization, preview guidance, and lifecycle coverage. Owner manual acceptance passed 21/21. |
+| M2-E5 | Complete | Large-table performance, preview guidance, and lifecycle coverage. The manual test report records 21/21 passing checks. |
 | M3 | Complete | Destination planning, preflight, journals, rename and Trash services, recovery inspection, overlap protection, cleanup, and Bulk Rename GUI integration. Manual Trash acceptance is deferred to M4. |
 | M3-A | Complete | Standalone destination planning, collision and dependency classification, and read-only collision-only subset replanning. |
 | M3-B | Complete | Review-time identity capture and cancellable read-only execution preflight. |
 | M3-C | Complete | Durable journals, persistent recovery locator, recovery discovery, and modifying-job coordination. |
 | M3-D | Complete | Standalone, journaled, handle-relative rename and same-volume Single Folder execution. |
 | M3-E | Complete | Standalone recoverable deletion, guarded cross-volume copying, and managed Trash discovery exclusions. |
-| M3-F | Complete | Read-only recovery observations, overlap guards, temporary artifact cleanup, Auto-clean, and guarded managed Trash clearing (DD-087). |
+| M3-F | Complete | Read-only recovery observations, overlap guards, temporary artifact cleanup, Auto-clean, and guarded managed Trash clearing. |
 | M3-G | Complete | Confirmed Bulk Rename execution, startup recovery notice, Auto-clean, manual Trash clearing, and normal-exit Auto-Clear Trash. |
-| M4 | Complete | Duplicate analysis and verification. Owner acceptance and Windows CI passed. |
+| M4 | Complete | Duplicate analysis and verification. The manual test report and Windows CI recorded passing results. |
 | M4-A | Implemented | Read-only exact duplicate detection, deterministic keepers, and session-scoped evidence. |
 | M4-B | Implemented | Import-time exact duplicate exclusion, flat review, and explicit managed Trash transfer. |
 | M4-C | Implemented | Perceptual hashing, probable grouping, and portable media dependencies. |
 | M4-D | Implemented | Import-integrated probable duplicate review, authorized managed Trash transfers, and progressive media metadata. |
 | M4-E | Implemented | Pre-verify, corruption exclusions, explicit Purge, and Post-verify for successful rename outputs. |
 | M4-E1 | Implemented | Persistent Files Excluded review with independent Purge and Deduplicate transfers. |
-| M4-F | Implemented | Audio integrity verification, DD-094 file categorization, and test type narrowing. |
-| M4-F1 | Implemented | DD-095 Import Issues filtering for confirmed Pre-verify corruption. |
+| M4-F | Implemented | Audio integrity verification, file-type sorting, and test type narrowing. |
+| M4-F1 | Implemented | Confirmed Pre-verify corruption appears in Files Excluded and the log. |
 | M5 | In progress | Media repacking and external-tool integration. |
-| M5-A | Implemented | Schema-v1 Repacker preferences, format eligibility, and per-file extension selection (DD-096). |
-| M5-B | Implemented | Pillow photo conversion to owned temporary outputs (DD-099). |
-| M5-C | Implemented | Portable FFmpeg and FFprobe video and audio conversion to reserved temporary outputs (DD-097, DD-098, DD-100). |
-| M5-D | Implemented | Standalone Repacker batch execution, mandatory output verification, guarded installation and retirement, and recovery (DD-016, DD-017, DD-086). |
+| M5-A | Implemented | Schema-v1 Repacker preferences, format eligibility, and per-file extension selection. |
+| M5-B | Implemented | Pillow photo conversion to application-owned temporary outputs. |
+| M5-C | Implemented | Portable FFmpeg and FFprobe video and audio conversion to reserved temporary outputs. |
+| M5-D | Implemented | Standalone Repacker batch execution, mandatory output verification, guarded installation and retirement, and recovery. |
 | M5-E | Implemented | Standalone Repacker settings, filtering, previews, destination review, background execution, collection refresh, and recovery retry. |
 | M5-F | Implemented | Combined Bulk Rename preview, final destination review, verified repacking and renaming under one journal, final-path Post-verify, and Auto-clean. |
-| M5-G | Owner acceptance pending | Repacker integration audit, regression verification, and disposable owner fixtures. |
+| M5-G | Manual acceptance testing pending | Repacker integration audit, regression verification, and disposable test fixtures. |
 | M6 | Planned | Complete GUI workflows, settings, profiles, shortcuts, themes, and persistent layout. |
 | M6.1 | Planned | Targeted maintainability review after M6 and before M7. Use implemented features and their dependencies to determine which changes are justified. |
-| M6.2 | Planned | Public documentation sanitization and repository audit after M6.1 and before M7; required before the first stable v1.0.0 release. |
+| M6.2 | Planned | Final documentation and repository audit after M6.1 and before M7. Required before the first stable v1.0.0 release. |
 | M7 | Planned | End-to-end integration, packaging, release readiness, and coverage closure. |
 
-The later milestone descriptions follow the local implementation roadmap; they
-are plans, not implementation evidence.
+The sections below record the implementation and verification available at
+each milestone.
 
 ## M2-E1 — Main window and shared collection presentation
 
@@ -100,17 +70,17 @@ and the same Treeview; row IDs are stable collection entry IDs. Temporary
 collection membership, selection, manual order, and unsaved format edits are
 not saved.
 
-DD-079 through DD-085 are recorded as follows:
+The main-window behavior is summarized below.
 
-| Decision | M2-E1 status |
+| Area | Behavior |
 | --- | --- |
-| DD-079 — Horizontal window layout with full-width Treeview | Implemented with responsive grid geometry; no permanent sidebar. |
-| DD-080 — Context-specific, customizable columns | Implemented with the approved per-mode defaults, fixed order, required-column enforcement, optional visibility, saved widths, native header resizing, Restore Defaults, and header context-menu access. |
-| DD-081 — Shared collection toolbar and list interactions | M2-E2 enables Add Files and Add Folder. M2-E3 enables sorting, manual movement, Remove from List, and Clear All against the shared collection. |
-| DD-082 — Compact Bulk Rename format controls | The editable format field and three approved built-in presets are present. M2-E4 adds Insert Token, Format Reference, and live evaluation. Profiles remain deferred, and unsaved field edits are not persisted. |
-| DD-083 — Optional post-processing Counter | The switch is present, defaults OFF, and has no execution effect. The algorithm remains deferred. |
-| DD-084 — Native toggle switches for boolean operation options | Single Folder, Auto-clean, and Counter use CustomTkinter switches. Single Folder changes destination planning; Auto-clean is an explicit default-off setting; Counter remains UI-only. |
-| DD-085 — Problematic-row highlighting and expression-wide errors | M2-E1 supplied the subtle problem-row Treeview style. M2-E4 implements live evaluation, row diagnostics, expression-wide invalidation, and preview clearing. |
+| Window layout | A responsive grid gives the Treeview the full window width. |
+| Customizable columns | Each mode has default columns in a fixed order. Required columns stay visible. Users can show optional columns, resize them, and restore defaults through the header context menu. Widths persist. |
+| Shared collection toolbar | Add Files, Add Folder, sorting, manual movement, Remove from List, and Clear All apply to the shared collection. |
+| Bulk Rename format controls | The editable field provides three built-in presets, Insert Token, Format Reference, and live evaluation. Profiles remain planned. Unsaved edits are session-only. |
+| Optional post-processing Counter | The switch defaults off. The algorithm remains planned. |
+| Operation switches | Single Folder changes destination planning. Auto-clean defaults off. Counter remains a UI-only CustomTkinter switch. |
+| Filename diagnostics | Live evaluation provides row diagnostics, expression-wide invalidation, and preview clearing. |
 
 The default visible columns are:
 
@@ -145,11 +115,6 @@ appearance. Window size and position are saved in the existing configuration
 and clamped to the current Tk virtual-screen bounds. Physical multi-monitor and
 DPI-change verification remains outstanding.
 
-Representative empty-state Windows GUI captures are in
-[`screenshots/m2-e1/`](screenshots/m2-e1/): [Bulk Rename](screenshots/m2-e1/bulk-rename.png),
-[Duplicate Finder](screenshots/m2-e1/duplicate-finder.png), [Repacker](screenshots/m2-e1/repacker.png),
-and [Columns customization](screenshots/m2-e1/columns.png).
-
 Counter's deferred contract is read-only validation after a completed rename,
 deduplication, or repacking operation and applicable cleanup. It will validate
 resulting directories independently, inspect actual resulting filenames,
@@ -163,7 +128,7 @@ the operation summary. Mixed numbered/unnumbered files, partial operation
 outcomes, and unrelated files already in result directories remain open until
 Counter implementation is specified.
 
-The later DD-085 contract requires expression-wide syntax errors to highlight
+The preview requirements call for expression-wide syntax errors to highlight
 the format field, show one diagnostic, clear stale filename previews, and mark
 affected rows Invalid format while keeping row backgrounds neutral. File-specific
 errors highlight only affected rows subtly, retain textual status, and expose
@@ -365,7 +330,7 @@ are local observations, not CI thresholds or production-volume guarantees.
 
 ## M2-E4 — Live filename previews and format controls
 
-Bulk Rename has an editable, empty-at-startup format field, the three approved
+Bulk Rename has an editable, empty-at-startup format field, three
 built-in presets, a categorized Insert Token menu for all 20 supported token
 types, and a scrollable read-only Format Reference. Edits, preset choices, and
 token insertion share a 300 ms debounced preview path. The expression remains
@@ -426,11 +391,10 @@ These hidden-window measurements do not establish visual latency or interactive
 responsiveness. They prompted the M2-E5 optimization recorded below. No
 larger-than-10,000 workload was measured.
 
-Interactive on-screen Windows acceptance was not completed during the earlier
-automated review because the native Windows automation channel was unavailable.
-The M2-E5 acceptance baseline reports owner acceptance of 17/17 M2-E4 manual
-checks; that result was not independently repeated in this local run. Automated
-widget tests do not replace visual review of M2-E5 refinements.
+The earlier automated review could not include interactive Windows testing
+because desktop inspection was unavailable. A separate test report records
+17/17 passing M2-E4 manual checks. The local automated run did not repeat
+those checks or verify the M2-E5 changes visually.
 
 ## M2-E5 — GUI Acceptance, Performance Optimization and M2 Readiness Review
 
@@ -500,12 +464,9 @@ therefore cost roughly 4 MiB at this size. No 100,000-row run was performed.
 
 ### Progressive import and cancellation
 
-The retained manual fixture contains 12,000 empty `.txt` files in ten immediate
-subdirectories at
-`C:\Users\marlo\AppData\Local\Temp\TidyFiles-M2-E5-acceptance-7vdc3ru1`.
-It is isolated from the repository and user collections; it was not modified by
-the application. Use it only with Add Folder or the read-only import benchmark.
-Do not move, rename, or delete its contents while reviewing the application.
+The import benchmark used 12,000 empty `.txt` files in ten immediate
+subdirectories of an isolated Windows temporary directory. Add Folder and the
+read-only benchmark preserved the fixture contents.
 
 On the final import run, all 12,000 entries were accepted. The first 32 rows
 were visible after 74 ms while traversal was still active. The producer used
@@ -520,8 +481,8 @@ intentional; full queue occupancy did not prompt extra workers.
 A focused cancel-and-retry run canceled after 64 new entries were accepted and
 65 rows were visible including the earlier sentinel. Rollback returned to one
 row and restored its selection; cancel-to-idle was 169.56 ms, including
-rollback, and the session-reported cancellation latency was 47.77 ms. A later
-one-file import completed successfully in 167.38 ms. Synthetic source contents
+rollback. The discovery session measured 47.77 ms of cancellation latency.
+A later one-file import completed successfully in 167.38 ms. Synthetic source contents
 were unchanged. The automated controller suite also covers incomplete-warning
 persistence, rollback order and selection, and a subsequent import. A GUI worker
 test closes the application during active discovery and checks that rollback
@@ -538,9 +499,8 @@ geometry clamping, preview invalidation, forced metadata refresh, stale result
 rejection, and session-only filename expressions. Geometry and preference tests
 are scripted checks. Physical multi-monitor and DPI checks, minimum-size
 usability, visible scrolling, and visual Light/Dark comparison were not
-performed. The current local task did not establish interactive Windows
-acceptance; a native UI automation channel was unavailable in the recorded
-environment. Single-instance tests cover orderly release/reacquisition and
+performed. Interactive Windows testing was unavailable in the recorded
+environment. Single-instance tests cover orderly release and reacquisition and
 independent competing processes; a second GUI launch after shutdown was not
 manually exercised.
 
@@ -567,11 +527,10 @@ collection-controls worker passed 9 tests. The full repository suite passed
 413 tests with no skips. Ruff, `compileall -q src tests`, and `git diff --check`
 passed locally during M2-E5 development.
 
-On November 25, 2026, the owner reported 21/21 manual acceptance checks passed
-and confirmed the push of
-`22c3f96512cfa6251f872e94c5f5d4c6032ae302` and successful Windows CI.
-These are historical M2-E5 results. Physical multi-monitor and DPI-change
-verification remains outstanding.
+The November 25, 2026 test report records 21/21 passing manual checks and
+successful Windows CI after publication of
+`22c3f96512cfa6251f872e94c5f5d4c6032ae302`. These results are specific to M2-E5.
+Physical multi-monitor and DPI-change verification remains outstanding.
 
 ## M3-A — Read-only destination planning
 
@@ -584,14 +543,12 @@ unrelated occupants, chains, swaps, and cycles. Collision-only subset
 replanning propagates dependency exclusions and observes the remaining
 destinations again with the original reviewed names.
 
-This covers the planning clauses of DD-009, DD-021, DD-048, DD-056,
-DD-063, DD-065, DD-074, DD-075, DD-076, and DD-085. M3-A established the
-planning contract used by M3-B. DD-009 confirmation, DD-075 acknowledgment,
-execution-time checks, and transaction and recovery safeguards remain planned.
-The GUI continues to display filename-level previews with
-Process, Deduplicate, and Repack disabled. See
-[Architecture](ARCHITECTURE.md#read-only-destination-planning) and
-[File Safety](FILE_SAFETY.md#destination-planning-observations).
+This planner established the contract used by execution preflight. At M3-A,
+user confirmation, incomplete-import acknowledgment, execution-time checks,
+and transaction and recovery safeguards were still planned. The GUI displayed
+filename previews with Process, Deduplicate, and Repack disabled.
+[Architecture](ARCHITECTURE.md#read-only-destination-planning)
+[File safety](FILE_SAFETY.md#destination-planning-observations)
 
 The M3-A commit `e1b651302f1037e07472120a13fca5445dda5f50` was pushed and
 passed Windows CI, as recorded at the M3-B checkpoint. M3-A's historical
@@ -630,13 +587,11 @@ The full finalized collection is retained for filename evaluation and import
 restrictions. The standalone worker supports cancellation and supersession
 during read-only preparation.
 
-M3-B implements preflight clauses of DD-009, DD-021, DD-037, DD-041, DD-048,
-DD-049, DD-056, DD-063, DD-065, DD-074, DD-075, DD-076, and DD-085.
-DD-041 journal durability, DD-037's modifying-job boundary, DD-009 user
-confirmation and execution, and DD-075 acknowledgment remain future work.
-The GUI continues to show filename previews and the modifying controls are
-disabled. See [Architecture](ARCHITECTURE.md#execution-preflight) and
-[File Safety](FILE_SAFETY.md#preflight-identity-and-safety).
+At M3-B, durable journaling, the modifying-job boundary, user confirmation,
+incomplete-import acknowledgment, and execution were still planned. The GUI
+showed filename previews with the modifying controls disabled.
+[Architecture](ARCHITECTURE.md#execution-preflight)
+[File safety](FILE_SAFETY.md#preflight-identity-and-safety)
 
 The native benchmark ran on Windows 11 build 26300 and Python 3.13.17 x64.
 It used independent renames with `<Name>_<NumFiles>` in one temporary
@@ -670,18 +625,17 @@ passed Windows CI, as recorded at the M3-C checkpoint.
 
 Versioned journals persist the exact intended scope, native Windows identity
 observations, entry stages, outcomes, and verified finalization evidence.
-DD-086 Option A uses portable journals with a LocalAppData fallback and
+The journal store uses portable journals with a LocalAppData fallback and
 an independent LocalAppData recovery locator. A failed required write stops
 the pinned journal session. Read-only recovery discovery preserves and reports
 interrupted, damaged, unavailable, and cleanup-pending records.
 
 The application-level coordinator provides one job slot, cancelable
 preparation, and a non-cancelable modifying phase gated by a registered
-journal and an in-progress checkpoint. The existing named mutex continues
-to guard the process. This covers infrastructure clauses of DD-012, DD-035,
-DD-037 through DD-042, and DD-086. Operation-specific checkpoints and
-verification belong to M3-D. Startup notification, staging inspection, and
-overlap protection belong to M3-F. The GUI controls remain disabled.
+journal and an in-progress checkpoint. The named mutex continues to guard
+the process. M3-D added operation-specific checkpoints and verification.
+Startup notification, staging inspection, overlap protection, and changes to
+the disabled GUI controls were outside M3-C.
 
 On Windows with Python 3.13.17, the focused transaction suite passed 28
 tests and the full suite passed 518, with zero failures and skips. Fault
@@ -709,12 +663,10 @@ and their journals available for inspection after failure. It verifies
 every outcome and stage vacancy before retiring records. The executor
 restores the original creation time if NTFS name tunneling changes it.
 
-The executor covers the rename-specific parts of DD-009, DD-037 through
-DD-038, DD-040 through DD-043, DD-063, DD-065, DD-074 through DD-076, and
-DD-086. Repacker execution remains planned. Recovery workflows and overlap
-protection belong to M3-F, and confirmation, activation and collection
-updates to M3-G. See [Architecture](ARCHITECTURE.md#standalone-rename-execution) and
-[File Safety](FILE_SAFETY.md#rename-execution-safety).
+This checkpoint covered standalone rename execution. Repacker execution,
+recovery workflows, overlap protection, and desktop integration were still
+planned. [Architecture](ARCHITECTURE.md#standalone-rename-execution)
+[File safety](FILE_SAFETY.md#rename-execution-safety)
 
 Native Windows fixtures verified independent roots on two physical volumes.
 The 100-file independent-rename run took 4.475 seconds. A separate 250-file
@@ -745,9 +697,9 @@ representations from the last successful publication. The session preserves
 the ordered scope, and the shared codec validates changed entries and
 record-wide constraints. State transitions and disk reads use full
 validation. Each move still requires durable before- and after-move
-checkpoints. The version 1 format, DD-086 Option A placement and locator,
-exact-byte journal checks, synchronized atomic publication, and failure and
-retirement behavior are preserved.
+checkpoints. The optimization preserves the version 1 format, portable-first
+placement, recovery locator, exact-byte journal checks, synchronized atomic
+publication, and failure and retirement behavior.
 
 Both measurements used three instrumented independent-rename runs per batch
 size on Windows 11 with Python 3.13.17 x64. Source files, journals, and locator
@@ -795,10 +747,9 @@ handle-bound source removal. The first failure stops the batch. Recovery
 discovery preserves unresolved copy evidence, and terminal journals retire
 only after the complete scope is verified.
 
-This implements the transfer portions of DD-004, DD-005, DD-013, DD-014,
-DD-037–038, DD-041–043, DD-074, and DD-086. Explorer provides manual
-retrieval. Startup recovery and Trash cleanup, desktop activation, and
-duplicate and Purge eligibility remain separate work.
+Explorer provides manual retrieval. Startup recovery and Trash cleanup,
+desktop activation, and duplicate and Purge eligibility remained outside
+the transfer service.
 
 Local Windows verification used Python 3.13.17 and two distinct NTFS
 volumes for native cross-volume tests. The 24 Trash cases and the combined
@@ -835,14 +786,11 @@ only case-insensitive exact matches for `Thumbs.db`, `.DS_Store`, and
 `desktop.ini`, plus empty descendant directories. It preserves roots, unrelated
 files, managed and protected system paths, links, and unresolved recovery
 dependencies. Callers must pass completed operation output paths; those paths
-remain protected even when they match the allowlist. Manual and automatic Trash
-clearing share an inspection service. DD-087 makes the dedicated managed Trash
-directory and recognized batch directories the deletion boundary, so eligible
-batch contents do not require per-file ownership records. M3-E and legacy
-timestamp batches are cleared by deleting files individually and removing empty
-directories deepest first. Unknown root contents, unresolved recovery
-dependencies, links, and failed entries remain. No ownership manifest was
-introduced.
+remain protected even when they match the allowlist. Manual and automatic
+Trash clearing share an inspection service. Deletion is limited to eligible
+items in recognized batches under the managed Trash directory. Files are
+deleted individually and empty directories deepest first. Unrecognized
+content, unresolved recovery dependencies, links, and failed entries remain.
 
 The two cleanup settings remain independent and default off. Cleanup errors
 are returned separately from primary-operation results. Manual Clear Trash
@@ -863,19 +811,16 @@ suite reported 627 passed, zero skipped. One preceding full run had a transient
 timeout in the existing isolated Tk preview test (626 passed, 1 failed); that
 test passed when rerun alone, and the complete rerun passed. No assertions were
 changed. `ruff check .`, `compileall -q src tests`, `git diff --check`, and
-`git diff --cached --check` also passed. The sandboxed virtual-environment
-launcher initially could not access its configured base interpreter
-(`C:\Users\marlo\AppData\Local\Python\pythoncore-3.13-64\python.exe`; Access is
-denied). The same Python 3.13.17 environment ran the checks through the
-approved execution path; no dependencies or interpreters were installed or
-changed. These checks do not verify M3-G GUI integration or Trash deletion,
-which has no GUI or normal-exit invocation yet.
+`git diff --cached --check` also passed. The virtual-environment launcher
+initially received an access-denied error from its configured base
+interpreter. The checks ran in the same Python 3.13.17 environment once the
+interpreter was accessible. M3-G GUI integration and Trash deletion through
+the desktop interface were outside these checks.
 
-### M3-F1 — Managed Trash clearing under DD-087
+### M3-F1 ? Managed Trash batch clearing
 
-DD-087 supersedes M3-F's earlier per-file ownership restriction. Clear now
-accepts only recognized batches under the dedicated application Trash directory:
-M3-E timestamp-and-UUID batches and legacy timestamp batches. It deletes
+Clear scopes deletion to recognized batches under the dedicated application
+Trash directory. It accepts timestamp-and-UUID batches and legacy timestamp batches. It deletes
 eligible files through identity-bound handles and removes empty directories
 deepest first. Unknown root entries, unresolved recovery dependencies, links,
 and failed or unverifiable items remain. The service reserves the existing
@@ -909,8 +854,9 @@ the original collection snapshot and successful output paths. Manual Clear
 Trash requires confirmation; Auto-Clear Trash runs only on enabled normal exit.
 Deduplicate and Repack remain disabled.
 
-M3-F1 checkpoint: commit `fc9393934bd0462c6bddfbb45823a87ea16e1e5d` was pushed
-to `main`, and Windows CI run #34 passed, as reported with the M3-G handover.
+The M3-F1 publication record lists commit
+`fc9393934bd0462c6bddfbb45823a87ea16e1e5d` on `main` and a passing Windows CI
+run #34.
 
 Verification used Windows Python 3.13.17. The focused GUI, collection,
 destination-planning, preflight, and rename-executor run passed 150 tests. The
@@ -933,7 +879,7 @@ Verification on Windows Python 3.13.17: the focused GUI workflow run passed 7
 tests, and the complete suite passed 640 tests with zero skips. Ruff, compileall,
 and both Git whitespace checks passed. The full suite took 199.32 seconds.
 
-### M3-G2 — Manual acceptance corrections
+### M3-G2 ? Desktop controls and journal retry
 
 The collection movement controls retain fixed grid columns during progressive
 updates. The Process button now uses theme-aware enabled and disabled colors,
@@ -952,9 +898,9 @@ denied error after 142 successful entries and completed on retry.
 
 The retained interrupted-run journal was inspected read-only and left
 unchanged. It records 142 installed entries and 1,058 prepared entries without
-a persisted error detail. The user confirmed that the corresponding temporary
-source folder was deleted after the test. The precise filesystem sub-operation
-that returned the historical access-denied error could not be determined.
+a persisted error detail. The corresponding temporary source directory was
+reported deleted after the test. The precise filesystem operation that
+returned the historical access-denied error remains unknown.
 Automated verification does not replace visible Light/Dark mode review or
 physical layout and DPI acceptance.
 
@@ -1000,44 +946,45 @@ with zero skips. Ruff, compileall, and both Git whitespace checks passed.
 The pre-M4 audit found that manual Trash clear could expand the confirmed scope,
 could not clear recognized empty batches, and that an import rollback rendering
 failure could leave the controller busy. Four GUI tests also relied on a
-transient preflight field. PRE-M4-B corrected these findings (C1–C4). On Windows
-with Python 3.13.17, the full suite passed 668 tests with zero failures or skips.
+transient preflight field. Corrections restricted clearing to the confirmed
+scope, covered empty batches, recovered from rendering failures, and updated
+the tests. On Windows with Python 3.13.17, the full suite passed 668 tests
+with zero failures or skips.
 The focused suite passed 28 tests, and the four revised GUI tests each passed
 two additional isolated runs. Ruff, compileall, and both Git whitespace checks
-passed. The owner confirmed publication of commit
+passed. The publication record lists successful Windows CI for
 [`01f8fd372e34aa3095586c0aa300143bb78b3a07`](https://github.com/hectordoesgorug/TidyFiles/commit/01f8fd372e34aa3095586c0aa300143bb78b3a07)
-on `main` and successful Windows CI. Manual Trash acceptance is deferred until
-Deduplicate and Purge are operational in M4.
+on `main`. Manual Trash testing was deferred until Deduplicate and Purge
+became operational in M4.
 
 PRE-M4-C corrected the native error helper's return type, accumulated Trash sizes
 after establishing metadata availability, and clarified import worker and
-preflight types (P1–P3). It removed redundant state, shared sort preference
+preflight types. It removed redundant state, shared sort preference
 validation, updated current-state documentation, and corrected cancellation
-reporting during import-order preparation (C5–C8). Sorting now reuses each
-entry's natural filename and path keys within the sort (O2). The Pylance logs
+reporting during import-order preparation. Sorting reuses each entry's natural
+filename and path keys within the sort. The Pylance logs
 confirmed the workspace's Python 3.13.17 virtual environment. The live VS Code
 Problems panel was unavailable, so editor diagnostics remain unverified.
 Local Windows verification on Python 3.13.17 passed 187 focused tests and all
 671 tests in the full suite, with zero failures or skips. Ruff, compileall, and
 both Git whitespace checks passed.
 
-PRE-M4-D corrected source-level typing issues identified from the owner's
+PRE-M4-D corrected source-level typing issues based on a saved VS Code
 Problems inventory. The GUI factory exposes the application's CTk attributes
 through a concrete root type. Filename evaluation, filesystem inspection,
 native Trash, journal decoding, and test fixtures now establish required values
 before use. The workspace still uses Basic type checking with the Python
 3.13.17 virtual environment. The live Problems panel was unavailable. The
-owner-reported subtotal of 137 occurrences across 19 files remains the baseline
+reported subtotal of 137 occurrences across 19 files remains the baseline
 for editor verification, which is pending.
 Local Windows verification passed 456 focused tests and all 671 tests in the
 full suite, with zero failures or skips. The 1,200-file test was selected in
 the full suite. A follow-up run of all 47 journal tests passed after the final
 test-only assertions. Ruff, compileall, and both Git whitespace checks passed.
 
-Recovery inspection per cleanup candidate (O1) and large Tk review and
-completion updates (O3) remain deferred. Revisit recovery inspection only with
-evidence that a shorter path preserves current recovery checks. Profile the Tk
-paths before changing rendering. Journal persistence remains under DD-086.
+Recovery inspection per cleanup candidate and large Tk review and
+completion updates remain deferred. Any cleanup optimization must preserve
+the current recovery checks. Profile the Tk paths before changing rendering.
 
 ## M4-A — Exact duplicate detection engine
 
@@ -1046,10 +993,9 @@ reports confirmed groups, analyzed entries, file failures, cancellation, and
 progress without changing the collection or source files. Size filtering,
 xxHash64 and xxHash128, bounded byte comparison, and session-scoped evidence
 support cumulative imports and keeper selection in current effective order.
-DD-018 remains in progress. Duplicate Finder integration and Deduplicate
-execution still need current-result checks and independent validation before
-transfer. Hard-linked paths are kept distinct, with their transfer eligibility
-still to be decided.
+At M4-A, Duplicate Finder and Deduplicate integration still needed
+current-result checks and independent validation before transfer. Hard-linked
+paths remained distinct, with transfer eligibility still undecided.
 
 The focused suite covers both algorithms, forced hash collisions, worker and
 collection ordering, cache invalidation, removals, inaccessible and changing
@@ -1078,7 +1024,7 @@ from processing, numbering, and active totals as soon as the import commits.
 OK closes Files Excluded and leaves the files on disk. Deduplicate authorizes
 the managed Trash transfer without a second confirmation.
 
-DD-088 treats distinct hard-linked paths as ordinary exact duplicates.
+Exact duplicate analysis treats distinct hard-linked paths as ordinary duplicates.
 Deduplicate checks both paths and confirms their bytes again. Existing Trash
 execution provides collision protection, verified cross-volume transfer,
 journaling, and recovery. Failed transfers retain their exclusion records.
@@ -1092,11 +1038,10 @@ zero failures or skips. Focused coverage included cancellation, numbering,
 hash collisions, and native same-volume and cross-volume Trash transfers.
 Ruff, compileall, and Git whitespace checks passed.
 
-The owner reported 19 of 20 manual acceptance checks passed on November 27,
-2026. All functional checks passed, including the deferred manual Trash
-acceptance. The remaining finding was the extra OK click after Deduplicate.
-Verification, Purge, perceptual similarity, and repacking remain later
-milestones.
+The November 27, 2026 manual test report records 19 of 20 passing checks.
+All functional checks passed, including deferred manual Trash testing.
+The remaining finding was the extra OK click after Deduplicate. Verification,
+Purge, perceptual similarity, and repacking were planned for later milestones.
 
 ### M4-B1 — Deduplicate completion
 
@@ -1116,14 +1061,12 @@ Local verification on Windows with Python 3.13.17 passed all 717 tests with
 zero failures or skips. The GUI regression covers progress, operation locks,
 successful and failed transfers, partial success, and the return to the
 Treeview without a completion popup. Ruff, compileall, and Git whitespace
-checks passed. Owner acceptance of the revised interaction is pending.
+checks passed. Manual testing of the revised interaction was pending at M4-B1.
 
 ## M4-C — Perceptual analysis and portable media tools
 
-DD-089 samples five positions relative to video duration. DD-090 establishes
-the portable application directory as the source of FFmpeg and FFprobe, and
-supersedes the configured-directory and PATH fallback plans. Settings exposes
-perceptual preferences and local tool availability. The media tools and their
+Perceptual analysis samples five positions relative to video duration.
+FFmpeg and FFprobe resolve from the portable application directory. Settings exposes
 import staging directories are ignored by Git and excluded from future
 distribution.
 
@@ -1151,7 +1094,7 @@ and Skip. A selected path leaves processing even if the managed Trash transfer
 fails. Image resolution and FFprobe-derived video resolution and media length
 appear as background observations arrive.
 
-In a disposable clone of the supplied test folder, 71 media candidates reached
+In a disposable copy of the test dataset, 71 media candidates reached
 perceptual analysis. Three exact exclusions affected other files. Three damaged
 images and one broken video could not be hashed. The configured 70%, 80%, 90%,
 and 100% thresholds produced 15, 9, 5, and 4 groups respectively. The four
@@ -1170,12 +1113,12 @@ acceptance across themes and display scales remains pending.
 Pre-verify and Post-verify persist independently and default off. Pre-verify
 runs after discovery and excludes only files with positive corruption
 evidence before exact and perceptual analysis. Files Excluded offers distinct
-Purge and Deduplicate actions. DD-091 supersedes DD-008's secondary Purge
-confirmation. Purge revalidates its candidates and uses managed Trash.
+Purge and Deduplicate actions. Purge authorizes the transfer directly,
+revalidates its candidates, and uses managed Trash.
 Post-verify checks successful rename outputs before eligible Auto-clean.
 The Treeview and the existing rename summary show verification outcomes.
 
-A disposable owner dataset clone produced 96 Verified and four Corrupted
+A disposable copy of the test dataset produced 96 Verified and four Corrupted
 results. Pillow reported truncation in `damaged_photo.jpg` and
 `damaged_picture.png`. `empty_capture.webp` lacked mandatory WebP data, and
 FFprobe identified the missing ISO media `moov` atom in `broken_clip.mp4`.
@@ -1193,8 +1136,8 @@ pip check, and Git whitespace checks passed.
 
 ## M4-E1 — Persistent Files Excluded review
 
-DD-092 supersedes the transfer-triggered dismissal introduced in M4-B1.
-Files Excluded keeps both available actions in one review. It locks all
+Files Excluded stays open so both transfers are available in one review.
+This replaces the earlier automatic dismissal on transfer.
 controls during each transfer, refreshes the pending counts and transfer
 outcome afterward, and continues the import when the user clicks OK.
 Successful transfers remove pending exclusions. Failed transfers keep their
@@ -1226,7 +1169,7 @@ different filename suffix. Confirmed WAV structural defects are eligible for
 the existing protected Purge workflow. Unsupported containers, unavailable
 tools, timeouts, and ambiguous input failures retain their separate outcomes.
 
-DD-094 orders non-GIF images, GIF, audio, video, and other files in ascending
+File-type sorting orders non-GIF images, GIF, audio, video, and other files in ascending
 File Type + Name order. Natural names determine order within each category.
 Descending reverses the complete key. Preview numbering follows the resulting
 collection order.
@@ -1244,7 +1187,7 @@ Pylance active.
 
 ## M4-F1 — Import Issues presentation
 
-DD-095 keeps confirmed Pre-verify corruption in Files Excluded and records its
+Confirmed Pre-verify corruption stays in Files Excluded with its
 per-file evidence in the log. Import Issues counts only the remaining
 verification outcomes that require attention, along with existing discovery
 and exact duplicate check diagnostics.
@@ -1256,11 +1199,11 @@ showed zero Problems with Pylance active and Basic mode configured.
 
 ## M4 closure
 
-On November 29, 2026, the owner confirmed all six outstanding acceptance
-checks. The mixed dataset yielded five corrupted files, three exact duplicate
-exclusions, and 92 processing entries before perceptual removal. The owner
-also confirmed DD-095 corruption reporting, Import Issues visibility,
-independent Purge and Deduplicate actions within Files Excluded, DD-094
+The November 29, 2026 manual test report records all six outstanding
+checks as passing. The mixed dataset yielded five corrupted files, three exact
+duplicate exclusions, and 92 processing entries before perceptual removal.
+The report also records the expected corruption reporting, Import Issues
+visibility, independent Purge and Deduplicate actions in Files Excluded,
 file-type sorting, and zero VS Code Problems with Pylance Basic enabled.
 
 Windows CI passed on `0a55f8e` in
@@ -1276,10 +1219,10 @@ default output formats are JPEG, MP4, and MP3, respectively. Missing keys in
 existing configurations use these defaults. Unsupported values produce a
 configuration error through the existing loader and atomic save path.
 
-The read-only Repacker evaluator implements DD-096 and exposes the original
-stem, source extension, intended output extension, and eligibility for each
-file. The existing filename evaluator can use these values for DD-057 and
-DD-067 extension resolution. Standalone names retain the original stem.
+The read-only Repacker evaluator exposes the original stem, source extension,
+intended output extension, and eligibility for each file. The filename
+evaluator uses the intended extension for conversion. Standalone names retain
+the original stem.
 [Repacker architecture and format matrix](ARCHITECTURE.md#repacker-configuration-and-format-eligibility)
 
 Conversion engines, safe output installation and source retention, and the
@@ -1292,9 +1235,9 @@ the Windows automation connection was unavailable.
 
 ## M5-B — Photo conversion engine
 
-The GUI-independent photo converter uses DD-096 for eligibility and canonical
-suffixes, shares HEIF decoder registration with the existing media services,
-and implements DD-099's JPEG, PNG, and TIFF parameters. It opens sources
+The photo converter uses the format matrix for eligibility and canonical
+suffixes. It shares HEIF decoder registration with other media services and
+applies the documented JPEG, PNG, and TIFF settings. It opens sources
 read-only and encodes one frame into an exclusive file in the caller's
 application-owned staging directory. It reports failed encoding and cleanup
 separately. Pillow determines decoder coverage, including for legacy RAW
@@ -1315,10 +1258,10 @@ could not be established.
 Video conversion copies compatible streams and selectively re-encodes others
 using the legacy compatibility rules. FFmpeg retains automatic stream
 selection. Audio conversion applies the legacy MP3 or WAV parameters and
-works with the video category disabled. Both engines use the DD-096 format
-matrix and DD-090 portable media tools. They reserve the temporary output
-before launching FFmpeg and preserve the original on success and failure.
-[Codec lists and conversion parameters](ARCHITECTURE.md#video-and-audio-conversion-dd-097-dd-098-dd-100)
+works with the video category disabled. Both engines use the format matrix
+and portable media tools. They reserve the temporary output before launching
+FFmpeg and preserve the original on success and failure.
+[Codec lists and conversion parameters](ARCHITECTURE.md#video-and-audio-conversion)
 
 Output verification, final installation, source retirement, transaction
 recovery, batch scheduling, and desktop workflows remain planned.
@@ -1334,15 +1277,14 @@ unavailable because the Windows automation connection could not be established.
 The executor uses finalized collection entries, validates same-directory
 destinations, and runs photo, video, and audio groups with independent worker
 limits. It verifies actual temporary output formats and identities before
-protecting originals. The DD-086 journal records the verified output and the
+protecting originals. The transaction journal records the verified output and the
 critical moves and retirement. Failures may roll back to a vacant source path
 or retain the original and output for inspection. The recovery service can
 settle registered interrupted Repacker transactions when identities and
 current filesystem conditions support it. [Execution and recovery safety](FILE_SAFETY.md#standalone-repacker-installation-and-recovery)
 
-Owner manual acceptance is deferred to M5-G. Desktop controls, previews,
-combined processing, and the complete optional Post-verify workflow remain
-planned.
+At M5-D, manual acceptance testing, desktop controls, previews, combined
+processing, and the complete optional Post-verify workflow were still planned.
 
 The starting M5-C commit `2fedd22` passed
 [Windows CI run 46219247089](https://github.com/hectordoesgorug/TidyFiles/actions/runs/46219247089).
@@ -1355,7 +1297,7 @@ unavailable because the Windows automation connection could not be established.
 
 ## M5-E — Standalone Repacker desktop workflow
 
-The Repacker tab displays only DD-096 eligible entries and previews their
+The Repacker tab displays eligible entries and previews their
 canonical output names. The shared collection retains ineligible files.
 Settings persist independent photo, video, and audio choices. Repack reviews
 destinations in the background before invoking the M5-D executor. Changed
@@ -1390,7 +1332,7 @@ follow collection outcomes at the final paths.
 
 The destination policy remains same-volume per import root. FFmpeg keeps its
 automatic stream selection and can omit secondary streams. Photo encoders can
-omit metadata or additional frames. Formal owner acceptance remains in M5-G.
+omit metadata or additional frames. Manual acceptance testing remains pending.
 
 Local Windows verification on Python 3.13.17 passed all 989 tests in the full
 suite, 375 focused tests including scripted Tk workflows, and all 29 opt-in
@@ -1415,7 +1357,7 @@ defaults. The alternate targets remain PNG and TIFF, MKV, and WAV.
 | M5-E | Standalone filtering and previews follow the shared collection and settings. Scripted Tk checks cover progress, review, dependency failures, final-path Post-verify, Auto-clean, and recovery retry. |
 | M5-F | Repacking precedes final naming and placement in a single job. Combined processing uses the reviewed candidate names, independent Single Folder roots, and existing collision handling. Failed and unresolved entries stay listed. Verified independent files can finish after a failure. |
 
-The implemented Repacker keeps the approved changes to legacy sequencing,
+The differences from the legacy application include processing order,
 format eligibility, shared collection behavior, and original protection.
 Portable executables are resolved in the app directory or imported from a
 selected folder. The app has no PATH fallback or bundled media executables.
@@ -1442,10 +1384,10 @@ check confirmed the probable pair, independent Single Folder destinations,
 and eligible physical Auto-clean. Ruff, compileall, pip check, and Git
 whitespace checks passed.
 
-The acceptance additions are local to the working tree. No production behavior
-changes were required by the audit. Live Windows inspection and Pylance Basic
-were unavailable because the Windows inspection connection failed. Formal
-owner acceptance remains open. [Owner checklist and fixtures](M5_ACCEPTANCE.md)
+The audit added disposable fixtures, automated coverage, and a manual testing
+guide. Live Windows inspection and Pylance Basic were unavailable because
+the Windows inspection connection failed. Manual acceptance testing remains
+pending. [Repacker testing guide](REPACKER_TESTING.md)
 
 ## M6.1 — Targeted maintainability review
 
@@ -1459,39 +1401,14 @@ paths. Preserve configuration, portable storage, and established behavior.
 Record any changes in a separate commit verified by the complete regression
 suite and Windows CI before packaging.
 
-## M6.2 — Public Documentation Sanitization and Repository Audit
+## M6.2 — Final documentation and repository audit
 
-This planned checkpoint follows M6.1, precedes M7, and must be completed before
-the first stable v1.0.0 release. Its objective is to make the public repository
-professional, self-contained, and free of unnecessary internal development
-terminology.
-
-The checkpoint will remove internal design-decision identifiers, milestone
-subdivisions, audit identifiers, handover numbers, and agent coordination
-terminology from public-facing documentation. It will replace internal
-references with descriptive, technically accurate language while preserving
-substantive requirements, architecture descriptions, safety policies, and
-relevant verification evidence. The review will cover the README, architecture
-and file-safety documentation, progress records, and other tracked documents.
-Public contributors must be able to build, understand, and contribute to
-TidyFiles without access to ignored planning or legacy references. The review
-will also check repository organization, obsolete documentation, and broken
-references. Appropriate development instructions will remain in `AGENTS.md`,
-without mandatory dependencies on inaccessible private documents. Git history
-will not be rewritten to remove historical terminology.
-
-During M6.2 release preparation, verify this note's accuracy before publication
-and consider including it:
-
-> Historical design records, development planning materials, and legacy implementation references are maintained separately from the public repository.
->
-> The tracked documentation describes the current application architecture, supported functionality, safety policies, and development requirements. Access to private reference materials is not required to build, use, or contribute to TidyFiles.
-
-Until M6.2, internal identifiers may remain in tracked technical documentation
-where they support requirements traceability and development continuity. Avoid
-unnecessary agent coordination terminology in public-facing prose. Preserve
-ignored `/planning/` and `/legacy/` directories as read-only references, and do
-not prematurely sanitize documentation during active feature development.
+The final audit follows M6.1 and precedes M7. It is required before the first
+stable v1.0.0 release. Review the tracked documentation for technical accuracy,
+navigation, obsolete material, and broken references. Check repository
+organization and verify that the build, testing, and contribution instructions
+are self-contained. Preserve useful architecture, safety requirements, and
+verification history.
 
 ## Verification record
 
@@ -1540,10 +1457,9 @@ For M1-D.12, the parser now retains the full original string in
 verification passed Ruff, pytest (267 tests), compileall, and `git diff --check`;
 the focused parser/evaluator run passed all 119 tests. The constructor audit
 confirmed expression context on every string-input parser error path. No
-`pyright`, `mypy`, or `basedpyright` executable was available. The audit's
-DD-061 finding is resolved; no other M1
-pure-engine closure blocker was identified. M2/M3/M5/M6 integration remains
-planned, and no Windows destination-volume behavior is claimed.
+`pyright`, `mypy`, or `basedpyright` executable was available. The audit
+identified no other outstanding pure-engine issues. Integration and Windows
+destination-volume behavior were outside its scope.
 
 For M2-A, local verification ran on Windows with Python 3.13.17, on the
 working tree based on `6c8c81d6286aa1e887330ebed754de15b02b03fd`. The focused
@@ -1556,8 +1472,8 @@ rollback, ordered immutable snapshots, optional metadata, and source-file
 preservation. Scanning, asynchronous worker behavior, GUI integration, and
 filesystem identity acquisition remain unverified and unimplemented.
 
-For M2-B, the local discovery and collection suites cover the implemented
-clauses of DD-007, DD-019 through DD-023, DD-031, and DD-074 through DD-078.
+M2-B verification covered discovery, filtering, metadata snapshots, and
+collection updates.
 On Windows with Python 3.13.17, Ruff passed, all 306 pytest tests passed with
 no skips, compileall passed, and `git diff --check` passed. The focused
 collection and discovery suites passed all 39 tests. Temporary synthetic-file
@@ -1580,8 +1496,8 @@ the working tree based on M2-B commit
 `8c761a0a786e59a0e500e7cbbbcbf87efade8e6a`. This working-tree result did not
 include CI evidence. After M2-C was committed as
 `9f7e182db059285b3662a5d5092acf8fdc0ac838`, GitHub Actions run #18 passed Ruff
-and pytest for that commit. Tests cover the implemented domain clauses of
-DD-010, DD-021 through DD-026, DD-031, DD-048, DD-075, DD-077, and DD-078.
+and pytest for that commit. Tests covered sorting, manual ordering, collection
+management, and import integration.
 GUI/settings integration, analysis acknowledgments and readiness, and
 filesystem operations remained unimplemented at M2-C.
 
@@ -1670,14 +1586,12 @@ discarded as canceled. A separate test canceled while directory enumeration
 was blocked and completed after the operating-system call returned. Cancellation
 is cooperative and has no bound while a filesystem call is blocked.
 
-M2-D integrates and preserves the applicable clauses of DD-007, DD-010,
-DD-020 through DD-026, DD-031, DD-048, DD-049, DD-051, DD-057, DD-060, DD-061,
-DD-065, DD-067, DD-069 through DD-075, DD-077 and DD-078. DD-076 destination
-selection was assigned to the future planner at that checkpoint. M2-E1 provided
-the main-window shell and shared collection presentation. M2-E2 connected
-discovery and import and retained incomplete-import warnings. Collection
-management, preview evaluation, acknowledgment of incomplete imports, and
-execution preflight were pending at this checkpoint. The M3 preflight
+M2-D covered ordered evaluation, directory counts, and preview diagnostics.
+Destination selection was assigned to the planner. M2-E1 provided the
+main-window shell and M2-E2 connected discovery and import with
+incomplete-import warnings. Collection controls, preview evaluation,
+incomplete-import acknowledgment, and preflight were staged for later
+integration.
 requirements included refreshing required counts and independently revalidating
 sources, filesystem metadata, destination availability, target-volume
 constraints, and collisions. Metadata observations alone do not authorize
@@ -1685,9 +1599,9 @@ execution.
 
 ## Open questions and deferred decisions
 
-- DD-061 comma clarification is approved: commas inside the final string
-  argument of `RepS`, `RepM`, and `Ins` are literal content. The parser preserves
-  them, and the partial evaluator uses them verbatim.
+- Commas inside the final string argument of `RepS`, `RepM`, and `Ins` are
+  literal content. The parser preserves them and the evaluator uses them
+  verbatim.
 - M1-B1 defines `MoveX:Y` against the remaining stem, supports zero-length
   `RepM` insertion, and allows empty replacement strings. M1-C2 preserves
   Unicode sequences without normalization and validates Windows device names.
@@ -1707,6 +1621,5 @@ execution.
 - Numeric widths use a two-digit minimum. Repeated tokens share width per
   numeric family; `<IncNrDir>` width is calculated separately for each parent
   group, while Windows-normalized parent identity distinguishes groups.
-- DD-068 legacy-profile import remains deferred and unapproved.
-- The project license has not been selected. Packaging and publication are not
-  authorized by the implementation roadmap.
+- Legacy profile import is deferred.
+- License selection, packaging, and publication remain pending.

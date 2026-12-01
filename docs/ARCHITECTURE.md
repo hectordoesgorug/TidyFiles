@@ -118,7 +118,7 @@ collection retains earlier incomplete-import records. Discovery order is
 provisional until all results are consumed and the import is finalized. The
 collection then either sorts all retained entries in automatic mode or keeps
 existing order and appends the new entries sorted in manual mode. The default
-sort is File Type + Name, ascending. DD-094 orders images excluding GIF,
+sort is File Type + Name, ascending. The categories are images excluding GIF,
 GIF, audio, video, and other files. Filenames sort naturally and
 case-insensitively within each category. Name, extension, size, creation date,
 modified date, and path are also supported. Descending reverses the complete
@@ -474,7 +474,7 @@ observations, and any failure or verification evidence. Volume serials and
 built from the exact intended set in a passing preflight. Persisted records
 carry enough context for inspection without the working collection.
 
-DD-086 Option A places new journals in `journals/` beside the executable,
+The journal store places new records in `journals/` beside the executable,
 with `%LOCALAPPDATA%\TidyFiles\journals` as the preparation-time fallback.
 The versioned `%LOCALAPPDATA%\TidyFiles\recovery_index.json` always maps
 transaction IDs to absolute journal paths independently of configuration,
@@ -495,7 +495,7 @@ record before each retry. Persistent errors still fail the session closed.
 `ModifyingJobCoordinator` reserves one slot per application. Preparation
 can be cancelled. Entering modification requires a registered journal and
 persists the in-progress boundary. The modifying phase disables cancellation
-and normal application closure. The owner releases the slot after workers
+and normal application closure. The caller releases the slot after workers
 have stopped and terminal evidence or failure has been recorded. The Windows
 named mutex still owns process-level exclusivity. Journal writes and job
 transitions that persist data belong off the Tk thread.
@@ -571,10 +571,10 @@ the original object identity.
 The service stops at the first failure and returns per-entry paths,
 outcomes, and the transaction ID. Journals retire only after verification
 of the complete scope. Recovery inspection distinguishes retained cross-volume
-copy identity from source identity. DD-087 defines Trash clearing by recognized
-batches under the dedicated managed Trash directory; per-file ownership
-records are not required. M3-G connects confirmed manual clearing and normal
-exit Auto-Clear Trash to the service. Deduplicate and Purge authorize their
+copy identity from source identity. Trash clearing applies to recognized
+batches under the dedicated managed Trash directory. These batches require no
+per-file ownership records. The desktop workflow connects confirmed manual
+clearing and normal-exit Auto-Clear Trash to the service. Deduplicate and Purge authorize their
 respective captured exclusion scopes.
 
 ## Recovery and cleanup services
@@ -772,7 +772,7 @@ after the current transfer finishes. Only OK closes the dialog and continues
 the import. Corruption exclusions retain their source observations and
 reserve their paths for the session.
 
-DD-095 routes confirmed Pre-verify corruption to Files Excluded and the
+Pre-verify routes confirmed corruption to Files Excluded and the
 per-file log. The Import Issues count and details include Unsupported,
 Inaccessible, and Incomplete verification outcomes alongside existing
 discovery and duplicate-check diagnostics. The button appears when at least
@@ -808,9 +808,9 @@ and saving retain the existing validation and atomic persistence.
 | Video | `.mp4`, `.avi`, `.mov`, `.wmv`, `.flv`, `.webm`, `.mkv`, `.m4v`, `.3gp`, `.mpg`, `.mpeg`, `.ogv`, `.ts` | MP4 `.mp4`, MKV `.mkv` |
 | Audio | `.mp3`, `.wav`, `.flac`, `.aac`, `.ogg`, `.wma`, `.m4a`, `.opus`, `.ape`, `.alac` | MP3 `.mp3`, WAV `.wav` |
 
-**DD-096** makes extension-based eligibility common to filtering, previews,
-and subsequent execution. A candidate requires conversion when its category
-is enabled and its extension differs from the selected format. Matching is
+Filtering, previews, and execution share the same extension-based eligibility
+rules. A candidate requires conversion when its category is enabled and its
+extension differs from the selected format. Matching is
 case-insensitive. JPG and JPEG are equivalent, as are TIF and TIFF. MPG and
 MPEG require conversion to MP4. GIF is outside the matrix. Equivalent files
 retain their original extension spelling. Converted names use the canonical
@@ -820,26 +820,26 @@ target extension.
 extensions, and whether conversion is required. For standalone Repacker it
 provides a filename candidate with the original stem and no rename expression.
 For combined Rename + Repack, the per-file values fit the existing filename
-evaluator: terminal `.<Ext>` uses the intended output extension and embedded
-`<Ext>` uses the source extension (DD-057 and DD-067). Files that keep their
-format follow the existing rename extension rules. The Bulk Rename preview
+evaluator. Terminal `.<Ext>` uses the intended output extension and embedded
+`<Ext>` uses the source extension. Files that keep their format follow the
+existing rename extension rules. The Bulk Rename preview
 binds the Repacker preferences to the evaluation request. Changing those
 preferences refreshes the preview. The standalone table uses the eligibility
 result directly.
 
 Eligibility depends only on the filename and preferences. HEIC decoding
 depends on pillow-heif support, and `.raw` is a legacy candidate with
-decoder-dependent coverage. Video and audio conversion use the existing DD-090
-portable tool resolution and bounded execution. Users supply FFmpeg and
-FFprobe in the development application directory or beside `TidyFiles.exe` in
+decoder-dependent coverage. Video and audio conversion use portable tool
+resolution and bounded execution. Users supply FFmpeg and FFprobe in the
+development application directory or beside `TidyFiles.exe` in
 a frozen installation. No tools are searched on PATH, downloaded, installed,
 bundled, or redistributed. The resolver checks tool availability without
 requiring a specific build version. Unrelated features remain available when
 tools are missing, and missing tools provide no evidence of corruption.
 
-### Photo conversion (DD-099)
+### Photo conversion
 
-`convert_photo()` uses the DD-096 photo matrix and the selected photo Repacker
+`convert_photo()` uses the photo format matrix and the selected photo Repacker
 settings. It reads one source and returns a converted, skipped, or failed
 result. JPEG uses quality 95, keeps opaque RGB or grayscale modes, composites
 detected transparency onto white, and converts other modes to RGB. PNG uses
@@ -858,7 +858,7 @@ cleanup errors and the artifact path when cleanup cannot be confirmed.
 Conversion success means the temporary file was written and closed. The
 standalone Repacker executor verifies the output before installing it.
 
-### Video and audio conversion (DD-097, DD-098, DD-100)
+### Video and audio conversion
 
 `convert_video()` uses portable FFprobe to inspect the first reported codec
 name for each of video and audio. Missing audio is allowed. The compatibility
@@ -900,8 +900,8 @@ installation. [File safety](FILE_SAFETY.md#temporary-media-conversion)
 
 `RepackExecutor.execute()` accepts a finalized collection snapshot and the
 existing Repacker preferences. It derives each same-directory destination
-from the original stem and DD-096 extension. It rejects occupied, aliased,
-unverifiable, and shared destinations before processing. For eligible rows,
+from the original stem and the canonical target extension. It rejects occupied,
+aliased, unverifiable, and shared destinations before processing. For eligible rows,
 the executor checks discovery identities, registers the planned staging
 paths in the existing journal, and starts a single modifying job. A supplied
 reader barrier must release background handles before processing starts.
@@ -923,8 +923,8 @@ brand and Matroska from WebM by its EBML document type. Audio also requires
 FFprobe at the installation boundary. Optional source and final-output
 verification settings are independent of this check.
 
-DD-086 records the verified temporary output identity before the first
-original move. The executor moves the original to a unique sibling staging
+The transaction journal records the verified temporary output identity before
+the first original move. The executor moves the original to a unique sibling staging
 path and installs the verified output with guarded non-replacing renames.
 It checks and pins the installed output while retiring the protected original.
 Recovery reobserves recorded paths and identities. It restores a protected
@@ -940,8 +940,8 @@ prevents clearing that record while it remains unresolved.
 Settings persist the three category switches, worker counts and output
 formats immediately. Closing Settings leaves applied values in place. A
 failed save restores the prior choices. The Repacker tab filters the existing
-shared collection using DD-096 and displays the planned original stem and
-canonical suffix. Sorting applies to the full collection. Manual movement
+shared collection using extension-based eligibility and displays the original
+stem and canonical suffix. Sorting applies to the full collection. Manual movement
 changes the order of visible entries within their existing slots. The filter
 does not affect import, duplicate analysis, or metadata collection.
 
@@ -975,7 +975,7 @@ staged before the group installs its final files. Rename-only entries keep the
 original file identity. Converted outputs move from temporary staging directly
 to the final path. Independent groups can finish after a conversion fails.
 
-One modifying job holds the DD-086 journal across conversion, rename and
+One modifying job holds the transaction journal across conversion, rename and
 installation. Mixed journals carry an optional combined marker and record both
 original and converted identities as applicable. The same recovery retry
 rechecks actual paths and identities. Post-verify and Auto-clean use the final
@@ -991,8 +991,6 @@ retain current module boundaries. [Milestone scope](PROGRESS.md#m61--targeted-ma
 
 ## Deferred public documentation and repository audit
 
-M6.2 (Public Documentation Sanitization and Repository Audit) is planned after
-M6.1 and before M7, and is required before the first stable v1.0.0 release. It
-will review public-facing documentation and repository organization while
-preserving substantive technical and safety content. The checkpoint scope and
-interim documentation policy are recorded in [`docs/PROGRESS.md`](PROGRESS.md).
+The final documentation and repository audit (M6.2) follows M6.1 and precedes
+M7. It is required before the first stable v1.0.0 release and covers technical
+accuracy, navigation, and repository organization. [Milestone scope](PROGRESS.md#m62--final-documentation-and-repository-audit)

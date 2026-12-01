@@ -194,8 +194,8 @@ _REPACK_STATUS = {
     RepackOutcome.RECOVERY_REQUIRED: "Recovery required",
     RepackOutcome.NOT_PROCESSED: "Not processed",
 }
-# shortcut: suffix checks cannot identify arbitrary launchable formats;
-# upgrade if content inspection is approved.
+# shortcut: suffix checks cover the listed launchable formats.
+# Recognizing additional formats would require content inspection.
 _NON_LAUNCHABLE_SUFFIXES = {
     ".appx", ".application", ".bash", ".bat", ".cjs", ".cmd", ".com",
     ".exe", ".fish", ".hta", ".jar", ".js", ".jse", ".lnk", ".msi",

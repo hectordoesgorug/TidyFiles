@@ -171,7 +171,7 @@ and durable transaction safeguards.
 
 ## Journal persistence and retention
 
-DD-086 Option A keeps journals portable-first and uses LocalAppData fallback
+The journal store uses portable storage first and switches to LocalAppData
 only before preparation publishes a journal. The fixed recovery locator in
 LocalAppData registers the journal's original absolute path. The initial
 journal and its registration must both succeed before the modifying phase can
@@ -327,10 +327,10 @@ nonrecursive deletion, and reports cleanup failures separately. Callers provide
 the successful operation's output paths; matching outputs are preserved even
 when their names match the cleanup allowlist.
 
-DD-087 defines eligible Trash ownership by the dedicated managed Trash
-directory and its recognized batch directories. Clear accepts the M3-E
-`YYYYMMDDTHHMMSSZ-<UUID>` batches and legacy `YYYYMMDD_HHMMSS` batches; contents
-inside those boundaries do not require per-file ownership records. It deletes
+The dedicated managed Trash directory and its recognized batch directories
+define the scope of Trash clearing. Clear accepts `YYYYMMDDTHHMMSSZ-<UUID>`
+batches and legacy `YYYYMMDD_HHMMSS` batches. Their contents require no per-file
+ownership records. Clear deletes
 files individually, then removes empty directories deepest first. It preserves
 unrecognized root content, unresolved recovery dependencies, links, and
 inaccessible or failed entries. Manual Clear Trash confirms the inspected files
@@ -342,7 +342,7 @@ an independent default-off setting intended only for normal exit while idle.
 Missing or empty Trash and successful exit
 clearing are silent; errors and remaining protected or undeleted entries are
 reported. Exit clearing does not create the Trash directory. Both use the same
-inspection and deletion safeguards. No ownership manifest was added. The GUI
+inspection and deletion safeguards. The GUI
 provides manual confirmation, startup recovery notification, Explorer access to
 recorded locations, and normal-exit invocation.
 
@@ -392,13 +392,12 @@ that exceeds the file length, or FFprobe's invalid-input result combined with
 a plain text payload lacking a WAV signature. A supported audio stream that FFprobe
 recognizes in another container can pass the inspection despite its suffix.
 
-DD-091 makes **Purge** in Files Excluded or the main window the authorization
-to transfer the pending corruption exclusions. It supersedes the secondary
-confirmation described in DD-008. Purge revalidates current identity and
-metadata against the recorded observation and uses the existing managed
+**Purge** in Files Excluded or the main window authorizes transfer of the
+pending corruption exclusions without a second confirmation. Purge revalidates
+current identity and metadata against the recorded observation and uses the existing managed
 Trash, journal, and recovery checks. An unsuccessful transfer stays excluded
-and reports the outcome. DD-092 keeps Files Excluded open for additional
-explicit actions. It locks the dialog during a transfer, and OK leaves
+and reports the outcome. Files Excluded stays open for additional explicit
+actions. The dialog locks during a transfer, and OK leaves
 remaining exclusions physically untouched. Post-verify reports findings on
 successful outputs and leaves their contents and resulting paths in place.
 

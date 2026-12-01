@@ -74,7 +74,7 @@ def sanitize_and_validate_filename(
     extension_metadata: tuple[str, ...] = (),
     max_component_length: int = 255,
 ) -> str:
-    """Apply the approved substitutions, then validate one filename component."""
+    """Substitute prohibited characters, then validate one filename component."""
     if not isinstance(max_component_length, int) or isinstance(max_component_length, bool):
         raise TypeError("max_component_length must be an integer")
     if max_component_length < 1:

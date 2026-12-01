@@ -1,4 +1,4 @@
-"""Opt-in integration tests for owner-supplied portable executables."""
+"""Opt-in integration tests for user-provided portable media tools."""
 
 from __future__ import annotations
 

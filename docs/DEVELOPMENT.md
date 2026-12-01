@@ -94,7 +94,7 @@ The tested pair reported `9.1-essentials_build-www.gyan.dev` for both tools.
 The test suite leaves the supplied executables intact and tests copying only
 into a disposable application directory.
 
-Use the [M5 Repacker owner acceptance checklist](M5_ACCEPTANCE.md) to generate
+Use the [Repacker manual testing checklist](REPACKER_TESTING.md) to generate
 fresh desktop fixtures, run an isolated app copy, and check the workflows.
 
 ## Documentation boundaries

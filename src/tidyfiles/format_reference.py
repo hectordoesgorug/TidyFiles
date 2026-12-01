@@ -1,4 +1,4 @@
-"""Approved filename token insertion examples and user-facing reference."""
+"""Filename token insertion examples and user-facing reference."""
 
 from __future__ import annotations
 
@@ -130,8 +130,9 @@ abc produces Xabc. Text may contain colons and commas.
 
 VALIDATION AND BATCH BEHAVIOR
 
-The source extension is preserved automatically. Existing approved substitutions
-replace characters that Windows prohibits in filename components. The engine
+The engine preserves the source extension for ordinary renames and uses the
+target extension for conversions. Character substitutions replace characters
+that Windows prohibits in filename components. The engine
 still rejects empty names, reserved device names, control characters, invalid
 Unicode, trailing spaces or periods, and names exceeding the Windows component
 limit. It does not invent collision-avoidance names.

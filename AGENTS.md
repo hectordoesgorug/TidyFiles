@@ -82,7 +82,14 @@ CustomTkinter and a styled `ttk.Treeview`.
 
 ## Project writing
 
-Write repository-facing text in a direct, technically accurate developer voice.
-Keep internal collaboration terminology out of public documentation. Preserve
-dates, commit IDs, test counts, and verification provenance; never present a
-historical or reported result as a check performed during the current task.
+- Use direct, neutral, technically accurate language in all tracked content,
+  including documentation, comments, docstrings, tests, and user-facing text.
+- Describe the software, technical rationale, and evidence. Keep private
+  collaboration, task handovers, conversational roles, and approval exchanges
+  out of tracked content. Explain technical requirements in plain language.
+- Retain technical ownership and authorization terms where they describe
+  software behavior, safeguards, permissions, or repository operations.
+- Preserve dates, commit IDs, test counts, and CI results. Distinguish manual,
+  automated, historical, reported, reproduced, pending, and unavailable checks.
+- Review new and modified text against these standards before reporting
+  completion.

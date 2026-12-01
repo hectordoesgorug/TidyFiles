@@ -1,4 +1,4 @@
-"""Exclusive application-level coordination for future modifying operations."""
+"""Exclusive application-level coordination of filesystem changes."""
 
 from __future__ import annotations
 

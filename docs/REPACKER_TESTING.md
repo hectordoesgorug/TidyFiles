@@ -1,8 +1,7 @@
-# M5 Repacker owner acceptance
+# Repacker Integration and Manual Testing
 
 Record each check as passed, failed, or unavailable. Use only the generated
-folders below. Owner acceptance remains pending until the owner confirms the
-result.
+folders below. Manual acceptance testing remains pending.
 
 ## Prepare and reset the fixtures
 
