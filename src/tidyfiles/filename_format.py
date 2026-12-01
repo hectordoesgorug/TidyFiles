@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import NoReturn, TypeAlias
 
+FORMAT_PRESETS = ("<DirName> <IncNr>", "<SubDirName> <IncNr>", "<Name> <IncNr>")
+
 
 class TokenKind(StrEnum):
     NAME = "Name"

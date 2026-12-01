@@ -7,6 +7,7 @@ from pathlib import Path
 import customtkinter as ctk
 import pytest
 from PIL import Image
+from support import create_test_window
 from test_app import (
     _close_app,
     _descendants,
@@ -41,7 +42,7 @@ def runtime(tmp_path, monkeypatch):
             lambda title, text, **kwargs: messages.append((title, text)),
         )
     monkeypatch.setattr(app_module.messagebox, "askyesno", lambda *args, **kwargs: True)
-    root = app_module.create_main_window(config, path)
+    root = create_test_window(config, path)
     app = root.application
     try:
         yield root, app, path, messages

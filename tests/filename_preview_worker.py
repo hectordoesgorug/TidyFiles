@@ -8,12 +8,12 @@ from pathlib import Path
 from uuid import UUID
 
 import pytest
+from support import create_test_window
 
 import tidyfiles.app as app_module
-from tidyfiles.app import _FORMAT_PRESETS, create_main_window
 from tidyfiles.config import default_config
 from tidyfiles.filename_evaluator import FileEvaluationContext, evaluate_batch
-from tidyfiles.filename_format import TokenKind, parse_format
+from tidyfiles.filename_format import FORMAT_PRESETS, TokenKind, parse_format
 from tidyfiles.filename_integration import EvaluationProgress, EvaluationStage
 from tidyfiles.format_reference import (
     FORMAT_REFERENCE,
@@ -33,7 +33,7 @@ def runtime(tmp_path_factory):
     with pytest.MonkeyPatch.context() as monkeypatch:
         monkeypatch.setattr(app_module, "JournalStore", lambda: journals)
         config_path = directory / "config.json"
-        root = create_main_window(default_config(), config_path)
+        root = create_test_window(default_config(), config_path)
         root.update()
         app = root.application
         yield root, app, config_path
@@ -134,8 +134,8 @@ def test_reference_templates_and_examples_match_engine() -> None:
 def test_controls_live_results_invalidation_and_tab_state(runtime, tmp_path: Path) -> None:
     root, app, config_path = runtime
     assert app.rename_format.get() == ""
-    assert tuple(app.format_field.cget("values")) == _FORMAT_PRESETS
-    assert app.profiles_button.cget("state") == "disabled"
+    assert tuple(app.format_field.cget("values")) == FORMAT_PRESETS
+    assert app.profiles_button.cget("state") == "normal"
     assert app.insert_token_button.cget("state") == "normal"
     assert app.format_reference_button.cget("state") == "normal"
     assert app.process_button.cget("state") == "disabled"
@@ -166,6 +166,9 @@ def test_controls_live_results_invalidation_and_tab_state(runtime, tmp_path: Pat
     assert reference_dialog is not None
     app.open_format_reference()
     assert app._format_reference_dialog is reference_dialog
+    root.update()
+    assert root.state() == "withdrawn"
+    assert not root.winfo_viewable() and not reference_dialog.winfo_viewable()
     assert app.rename_format.get() == "a<Name>bc"
     reference_dialog.destroy()
     root.update()
@@ -196,7 +199,7 @@ def test_controls_live_results_invalidation_and_tab_state(runtime, tmp_path: Pat
         time.sleep(0.002)
     _wait_preview(root, app)
     assert len(submitted) == 1
-    for preset in _FORMAT_PRESETS:
+    for preset in FORMAT_PRESETS:
         app._on_preset_selected(preset)
         _wait_preview(root, app)
         assert all(

@@ -6,6 +6,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 import pytest
+from support import NO_CONSOLE
 
 import tidyfiles.logging_setup as logging_setup
 from tidyfiles.logging_setup import clear_application_logs, configure_logging, read_application_log
@@ -183,7 +184,7 @@ def test_clear_logs_rejects_junction_and_inaccessible_archive(tmp_path):
         junction = active.with_suffix(".log.1")
         subprocess.run(
             f'cmd.exe /d /c mklink /J "{junction}" "{outside}"',
-            check=True, capture_output=True,
+            check=True, capture_output=True, creationflags=NO_CONSOLE,
         )
         locked = active.with_suffix(".log.2")
         locked.write_text("locked archive", encoding="utf-8")

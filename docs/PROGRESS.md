@@ -51,6 +51,7 @@ acceptance passed on December 1, 2026. [Filename engine audit](FILENAME_ENGINE_C
 | M5-G | Complete | Repacker integration audit, regression verification, and disposable test fixtures. |
 | M6 | In progress | Complete desktop workflows. |
 | M6-A | Implemented | Shared controls, mode-aware Settings, tooltips, and application log management. Manual acceptance pending. |
+| M6-B | Implemented | Filename profile management, atomic persistence, and Bulk Rename dropdown integration. Manual acceptance pending. |
 | M6.1 | Planned | Targeted maintainability review after M6 and before M7. Use implemented features and their dependencies to determine which changes are justified. |
 | M6.2 | Planned | Final documentation and repository audit after M6.1 and before M7. Required before the first stable v1.0.0 release. |
 | M7 | Planned | End-to-end integration, packaging, release readiness, and coverage closure. |
@@ -1397,7 +1398,8 @@ The three tabs keep one set of controls and one working collection. Process
 dispatches Bulk Rename or Repacker, and Deduplicate has a dedicated control
 in Bulk Rename and Duplicate Finder. Settings shows effective mode values
 without persisting mode changes. An import keeps its duplicate and pre-verify
-settings from when it started. Filename profiles and Counter remain deferred.
+settings from when it started. Filename profiles and Counter were deferred at
+this checkpoint.
 
 Settings shows the resolved storage paths. The log viewer reads the current
 log and available archives. Confirmed clearing uses the logging handler's
@@ -1409,6 +1411,27 @@ On December 2, 2026, local Windows verification on Python 3.13.17 passed
 102 focused filename tests, and 30 opt-in real-media tests. Ruff, compileall,
 pip check, and Git whitespace checks passed. Live Pylance Basic diagnostics
 were unavailable. Manual desktop acceptance remains pending.
+
+## M6-B — Filename profiles
+
+Bulk Rename can create, apply, rename, update, and delete filename profiles.
+Definitions store the expression, Single Folder, and all three Repacker
+category preferences in `config.json`. Explicit selection in the dialog or
+dropdown applies a validated definition. Built-in formats still update the
+expression alone. Updates and deletions require confirmation. The existing
+configuration writer preserves the prior state on write failure, and startup
+loads definitions for selection with an empty active expression.
+
+Profile controls are unavailable during an active import or another conflicting
+operation. Applying a profile refreshes previews through the existing filename
+path. Manual acceptance is pending. [Filename profile checklist](DEVELOPMENT.md#filename-profile-acceptance)
+
+On December 2, 2026, Windows verification on Python 3.13.17 passed the full
+1,016-test suite with zero failures or skips. The focused profile, configuration,
+filename, and Repacker GUI run passed 197 tests. A focused rerun after the
+operation-lock correction passed 20 tests. All 30 opt-in real-media tests,
+Ruff, compileall, pip check, and Git whitespace checks passed. Live Pylance
+Basic diagnostics were unavailable.
 
 ## M6.1 — Targeted maintainability review
 

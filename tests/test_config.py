@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from support import NO_CONSOLE
 
 from tidyfiles.config import (
     ConfigError,
@@ -245,6 +246,7 @@ def test_import_does_not_write_configuration(tmp_path: Path) -> None:
     result = subprocess.run(
         [sys.executable, "-c", "import tidyfiles.config"],
         cwd=tmp_path,
+        creationflags=NO_CONSOLE,
         capture_output=True,
         text=True,
         timeout=10,

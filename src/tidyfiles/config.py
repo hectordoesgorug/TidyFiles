@@ -5,12 +5,14 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+from collections.abc import Iterable
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from tidyfiles.duplicate_analysis import HashAlgorithm
+from tidyfiles.filename_format import FORMAT_PRESETS, FilenameFormatParseError, parse_format
 from tidyfiles.repacker import REPACKER_OUTPUT_EXTENSIONS, RepackerOptions, RepackerPreferences
 from tidyfiles.sorting import SortCriterion, SortDirection, SortPreferences
 
@@ -55,6 +57,80 @@ class DuplicatePreferences:
     workers: int = 4
     perceptual_enabled: bool = False
     perceptual_threshold: int = 80
+
+
+@dataclass(frozen=True, slots=True)
+class FilenameProfile:
+    expression: str
+    single_folder: bool
+    repacker: RepackerPreferences
+
+
+_PROFILE_FIELDS = {"format", "single_folder", "repacker"}
+_PROFILE_REPACKER_FIELDS = {
+    f"{category}_{field}"
+    for category in REPACKER_OUTPUT_EXTENSIONS
+    for field in ("enabled", "parallel", "format")
+}
+
+
+def _validate_profile_text(text: str) -> None:
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise ConfigError("Profile text must be valid Unicode.") from error
+    if "\x00" in text:
+        raise ConfigError("Profile text cannot contain a NUL character.")
+
+
+def validate_profile_name(
+    name: str, existing: Iterable[str], *, replacing: str | None = None
+) -> str:
+    name = name.strip()
+    if not name:
+        raise ConfigError("Enter a profile name.")
+    _validate_profile_text(name)
+    key = name.casefold()
+    if any(key == preset.casefold() for preset in FORMAT_PRESETS):
+        raise ConfigError("That name is reserved for a built-in format.")
+    if any(key == other.strip().casefold() for other in existing if other != replacing):
+        raise ConfigError(f"A profile named {name!r} already exists.")
+    return name
+
+
+def read_filename_profile(record: Any) -> FilenameProfile:
+    if not isinstance(record, dict) or not isinstance(expression := record.get("format"), str):
+        raise ConfigError("A filename profile requires a format string.")
+    if not expression.strip():
+        raise ConfigError("Enter a filename expression before saving a profile.")
+    _validate_profile_text(expression)
+    try:
+        parse_format(expression)
+    except FilenameFormatParseError as error:
+        raise ConfigError(f"Invalid filename expression. {error}") from error
+    if record.keys() == {"format"}:
+        # Earlier schema-1 files can contain format-only definitions.
+        return FilenameProfile(expression, False, get_repacker_preferences(_DEFAULT_CONFIG))
+    if record.keys() != _PROFILE_FIELDS or type(record["single_folder"]) is not bool:
+        raise ConfigError(
+            "A filename profile requires a Single Folder boolean and Repacker settings."
+        )
+    repacker = record["repacker"]
+    if not isinstance(repacker, dict) or repacker.keys() != _PROFILE_REPACKER_FIELDS:
+        raise ConfigError("A filename profile requires complete photo, video and audio settings.")
+    return FilenameProfile(
+        expression, record["single_folder"], get_repacker_preferences({"global_settings": repacker})
+    )
+
+
+def encode_filename_profile(profile: FilenameProfile) -> dict[str, Any]:
+    repacker: dict[str, Any] = {}
+    set_repacker_preferences({"global_settings": repacker}, profile.repacker)
+    record = {
+        "format": profile.expression, "single_folder": profile.single_folder, "repacker": repacker,
+    }
+    read_filename_profile(record)
+    return record
 
 
 def get_duplicate_preferences(config: dict[str, Any]) -> DuplicatePreferences:
@@ -159,6 +235,13 @@ def _validate_config(config: Any) -> dict[str, Any]:
         for name, profile in profiles.items()
     ):
         raise ConfigError("Each named profile must be an object with a string name.")
+    names: list[str] = []
+    for name, record in profiles.items():
+        try:
+            names.append(validate_profile_name(name, names))
+            read_filename_profile(record)
+        except ConfigError as error:
+            raise ConfigError(f"Filename profile {name!r}. {error}") from error
     return config
 
 

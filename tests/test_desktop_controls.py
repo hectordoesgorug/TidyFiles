@@ -4,6 +4,7 @@ import tkinter as tk
 
 import customtkinter as ctk
 from PIL import Image
+from support import create_test_window
 from test_app import _close_app, _descendants, _run_gui_test_in_isolated_process, _wait_for
 
 import tidyfiles.app as app_module
@@ -20,7 +21,7 @@ def _switch_mode(app, mode):
     app.root.update_idletasks()
 
 
-def _desktop(tmp_path, monkeypatch, *, fallback=False):
+def _desktop(tmp_path, monkeypatch, *, fallback=False, mapped=False):
     portable = tmp_path / "app"
     local = tmp_path / "local"
     portable.mkdir()
@@ -32,15 +33,16 @@ def _desktop(tmp_path, monkeypatch, *, fallback=False):
     config["global_settings"].update(
         duplicate_checker=False, pre_verify=True, post_verify=True, auto_clean=True,
     )
-    root = app_module.create_main_window(config, storage.config_path, storage=storage)
-    _wait_for(root, root.winfo_viewable)
+    root = create_test_window(config, storage.config_path, storage=storage, mapped=mapped)
+    if mapped:
+        _wait_for(root, root.winfo_viewable)
     return root, storage
 
 
 def test_modes_share_controls_and_restore_saved_settings(tmp_path, monkeypatch, request):
     if _run_gui_test_in_isolated_process(request.node.name, __file__):
         return
-    root, storage = _desktop(tmp_path, monkeypatch)
+    root, storage = _desktop(tmp_path, monkeypatch, mapped=True)
     app = root.application
     try:
         app.open_settings()
@@ -88,7 +90,9 @@ def test_modes_share_controls_and_restore_saved_settings(tmp_path, monkeypatch, 
             assert app.auto_clear_trash_switch.cget("state") == "normal"
             assert app.rename_format.get() == "unsaved_<Name>"
             assert app.counter_switch.cget("state") == "disabled"
-            assert app.profiles_button.cget("state") == "disabled"
+            assert app.profiles_button.cget("state") == (
+                "normal" if mode == "Bulk Rename" else "disabled"
+            )
             if mode == "Duplicate Finder":
                 assert duplicate.get() and duplicate.cget("state") == "disabled"
                 assert all(widget.cget("state") == "normal"
@@ -142,6 +146,7 @@ def test_import_keeps_origin_mode_and_exclusions(tmp_path, monkeypatch, request)
         assert app.import_controller.import_duplicate_preferences.enabled
         _switch_mode(app, "Repacker")
         _wait_for(root, lambda: app._files_excluded_dialog is not None)
+        assert not root.winfo_viewable() and not app._files_excluded_dialog.winfo_viewable()
         assert app.import_controller.duplicate_result is not None
         assert not app.import_controller.verification_results
         assert any(
@@ -180,7 +185,7 @@ def test_import_keeps_origin_mode_and_exclusions(tmp_path, monkeypatch, request)
 def test_tooltip_cancels_and_log_viewer_handles_clear(tmp_path, monkeypatch, request):
     if _run_gui_test_in_isolated_process(request.node.name, __file__):
         return
-    root, storage = _desktop(tmp_path, monkeypatch, fallback=True)
+    root, storage = _desktop(tmp_path, monkeypatch, fallback=True, mapped=True)
     app = root.application
     logger = logging_setup.configure_logging(
         storage.log_path, logger_name="tidyfiles.test.viewer",

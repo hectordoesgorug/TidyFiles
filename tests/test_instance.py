@@ -5,6 +5,7 @@ import uuid
 from pathlib import Path
 
 import pytest
+from support import NO_CONSOLE
 
 from tidyfiles.instance import (
     DEFAULT_MUTEX_NAME,
@@ -47,6 +48,7 @@ def _start_owner(tmp_path: Path, mutex_name: str) -> tuple[subprocess.Popen[str]
     process = subprocess.Popen(
         [sys.executable, "-c", _OWNER_SCRIPT, mutex_name, str(ready_path), str(stop_path)],
         cwd=tmp_path,
+        creationflags=NO_CONSOLE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -177,6 +179,7 @@ def test_independent_subprocesses_share_the_mutex(tmp_path: Path) -> None:
         contender = subprocess.run(
             [sys.executable, "-c", _CONTENDER_SCRIPT, mutex_name],
             cwd=tmp_path,
+            creationflags=NO_CONSOLE,
             capture_output=True,
             text=True,
             timeout=10,
@@ -189,6 +192,7 @@ def test_independent_subprocesses_share_the_mutex(tmp_path: Path) -> None:
         next_contender = subprocess.run(
             [sys.executable, "-c", _CONTENDER_SCRIPT, mutex_name],
             cwd=tmp_path,
+            creationflags=NO_CONSOLE,
             capture_output=True,
             text=True,
             timeout=10,

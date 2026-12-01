@@ -11,9 +11,10 @@ from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
+from support import NO_CONSOLE, create_test_window
 
 import tidyfiles.app as app_module
-from tidyfiles.app import _SORT_LABELS, create_main_window
+from tidyfiles.app import _SORT_LABELS
 from tidyfiles.collection import (
     FileMetadataSnapshot,
     ImportDiagnostic,
@@ -37,11 +38,23 @@ def app_runtime(tmp_path_factory):
         monkeypatch.setattr(app_module, "JournalStore", lambda: journals)
         config = load_config(config_path)
         config["global_settings"]["duplicate_checker"] = False
-        root = create_main_window(config, config_path)
+        root = create_test_window(config, config_path)
         root.update()
         runtime = {"root": root, "app": root.application, "config_path": config_path}
         yield runtime
         root.application.close()
+
+
+@pytest.fixture
+def mapped_app_runtime(app_runtime):
+    root = app_runtime["root"]
+    root.deiconify()
+    try:
+        root.update()
+        assert root.winfo_viewable()
+        yield app_runtime
+    finally:
+        root.withdraw()
 
 
 def _wait_for_idle(root, app, timeout: float = 8) -> None:
@@ -228,7 +241,7 @@ import threading
 import time
 from pathlib import Path
 import tidyfiles.app as app_module
-from tidyfiles.app import create_main_window
+from support import create_test_window
 from tidyfiles.config import load_config
 from tidyfiles.sorting import SortCriterion, SortDirection, SortPreferences
 from tidyfiles.transaction_journal import JournalStore
@@ -238,7 +251,7 @@ local = path.parent / "local"
 local.mkdir(exist_ok=True)
 journals = JournalStore(app_dir=path.parent / "app", local_app_data=local)
 app_module.JournalStore = lambda: journals
-root = create_main_window(load_config(path), path)
+root = create_test_window(load_config(path), path)
 app = root.application
 try:
     assert app.collection.sort_preferences == SortPreferences(
@@ -265,6 +278,8 @@ finally:
 """
     subprocess.run(
         [sys.executable, "-c", script, str(config_path)],
+        cwd=Path(__file__).parent,
+        creationflags=NO_CONSOLE,
         check=True,
         capture_output=True,
         text=True,
@@ -341,11 +356,11 @@ finally:
 
 
 def test_movement_drag_remove_clear_and_shared_revision_notifications(
-    tmp_path: Path, app_runtime
+    tmp_path: Path, mapped_app_runtime
 ) -> None:
-    root = app_runtime["root"]
-    app = app_runtime["app"]
-    config_path = app_runtime["config_path"]
+    root = mapped_app_runtime["root"]
+    app = mapped_app_runtime["app"]
+    config_path = mapped_app_runtime["config_path"]
     try:
         folder, entries = _seed_folder(app, tmp_path)
         by_name = {name: entry.entry_id for name, entry in entries.items()}
@@ -541,11 +556,11 @@ def test_movement_drag_remove_clear_and_shared_revision_notifications(
 
 def test_busy_controls_reject_sorts_and_stale_sort_results(
     tmp_path: Path,
-    app_runtime,
+    mapped_app_runtime,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    root = app_runtime["root"]
-    app = app_runtime["app"]
+    root = mapped_app_runtime["root"]
+    app = mapped_app_runtime["app"]
     try:
         _seed_folder(app, tmp_path)
         first_id = app.collection.snapshot().entries[0].entry_id
@@ -647,10 +662,10 @@ def test_busy_controls_reject_sorts_and_stale_sort_results(
 
 
 def test_keyboard_and_context_actions_are_scoped_and_safe(
-    tmp_path: Path, app_runtime, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, mapped_app_runtime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = app_runtime["root"]
-    app = app_runtime["app"]
+    root = mapped_app_runtime["root"]
+    app = mapped_app_runtime["app"]
     try:
         folder, entries = _seed_folder(app, tmp_path)
         ids = {name: entry.entry_id for name, entry in entries.items()}
@@ -824,10 +839,10 @@ def test_keyboard_and_context_actions_are_scoped_and_safe(
 
 
 def test_native_drag_preserves_multi_selection_and_cancels_without_reordering(
-    tmp_path: Path, app_runtime
+    tmp_path: Path, mapped_app_runtime
 ) -> None:
-    root = app_runtime["root"]
-    app = app_runtime["app"]
+    root = mapped_app_runtime["root"]
+    app = mapped_app_runtime["app"]
     _, entries = _seed_folder(app, tmp_path)
     by_name = {name: entry.entry_id for name, entry in entries.items()}
     original = tuple(
@@ -916,11 +931,11 @@ def test_native_drag_preserves_multi_selection_and_cancels_without_reordering(
 
 
 def test_native_column_resizing_persists_across_updates_tabs_and_restart(
-    tmp_path: Path, app_runtime,
+    tmp_path: Path, mapped_app_runtime,
 ) -> None:
-    root = app_runtime["root"]
-    app = app_runtime["app"]
-    config_path = app_runtime["config_path"]
+    root = mapped_app_runtime["root"]
+    app = mapped_app_runtime["app"]
+    config_path = mapped_app_runtime["config_path"]
     size_width = int(app.tree.column("size", "width"))
     original_width = _resize_tree_column(app, root, "filename", 60)
     original_width = _resize_tree_column(app, root, "filename", -40)
@@ -964,7 +979,7 @@ def test_native_column_resizing_persists_across_updates_tabs_and_restart(
 from pathlib import Path
 import sys
 import tidyfiles.app as app_module
-from tidyfiles.app import create_main_window
+from support import create_test_window
 from tidyfiles.config import load_config
 from tidyfiles.transaction_journal import JournalStore
 path = Path(sys.argv[1])
@@ -972,7 +987,7 @@ local = path.parent / 'local'
 local.mkdir(exist_ok=True)
 journals = JournalStore(app_dir=path.parent / 'app', local_app_data=local)
 app_module.JournalStore = lambda: journals
-root = create_main_window(load_config(path), path)
+root = create_test_window(load_config(path), path)
 app = root.application
 try:
     root.update()
@@ -987,6 +1002,8 @@ finally:
 """
     subprocess.run(
         [sys.executable, "-c", script, str(config_path)],
+        cwd=Path(__file__).parent,
+        creationflags=NO_CONSOLE,
         check=True,
         capture_output=True,
         text=True,
@@ -999,10 +1016,10 @@ finally:
 
 
 def test_columns_dialog_is_single_instance_and_mode_scoped(
-    app_runtime, monkeypatch: pytest.MonkeyPatch
+    mapped_app_runtime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = app_runtime["root"]
-    app = app_runtime["app"]
+    root = mapped_app_runtime["root"]
+    app = mapped_app_runtime["app"]
     app.columns_button.invoke()
     first = app.column_dialog
     assert first is not None

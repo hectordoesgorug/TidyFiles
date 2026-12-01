@@ -22,9 +22,10 @@ video, and other files in that order. It sorts names naturally and
 case-insensitively within each group. Removing or clearing entries leaves
 source files unchanged.
 Bulk Rename provides live filename
-previews, three built-in formats, token insertion, a scrollable token reference,
-and an explicit refresh for physical directory-count metadata. The format is
-session-only. Expression and file-specific errors are shown in the preview;
+previews, three built-in formats, saved filename profiles, token insertion, a
+scrollable token reference, and an explicit refresh for physical directory-count
+metadata. The active format is session-only. Expression and file-specific
+errors are shown in the preview;
 Process uses the live filename preview as the review interface and runs fresh
 preflight before renaming. Duplicate checking includes exact exclusion and
 optional perceptual review. Integrity verification and Purge are available.
@@ -122,6 +123,26 @@ Auto-clean and Auto-Clear Trash are separate,
 default-off settings. Filesystem Auto-clean runs only after complete processing success from
 explicit Add Folder roots; Auto-Clear Trash runs only after normal exit and
 warns only if it encounters errors or leaves content behind.
+
+## Filename profiles
+
+In **Bulk Rename**, open **Profiles** to save the current filename expression,
+Single Folder choice, and Photo, Video, and Audio Repacker enable switches,
+worker counts, and output formats. You can save a profile before importing
+files. Names are unique regardless of letter case.
+
+Apply a profile in the dialog or select its name from the **Rename Format**
+dropdown. Saved profiles appear alphabetically above the three built-in
+formats. A built-in format fills only the expression. Typing in the editor
+always edits the expression, even when the text matches a profile name.
+**Update** replaces a saved definition after confirmation. **Rename** changes
+its name, and **Delete** removes the saved definition after confirmation.
+
+Appearance, sorting, columns, window geometry, duplicate analysis, verification,
+Auto-clean, Counter, Trash options, media tools, storage, the collection,
+transactions, and recovery stay independent of profiles. TidyFiles starts with
+an empty expression and collection. The active Single Folder choice lasts for
+the session. Applied Repacker choices use their normal configuration persistence.
 
 ## Rename + Repack
 

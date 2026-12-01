@@ -48,6 +48,7 @@ not implemented.
 | `src/tidyfiles/config.py` | Schema-v1 defaults, validation, loading, and atomic saving, including independent, default-off Auto-clean and Auto-Clear Trash settings. Invalid sort values use defaults without rewriting the file during load; other invalid configuration remains an error. |
 | `src/tidyfiles/logging_setup.py` | Rotating log setup with a 5 MB active file, three backups, and a no-op fallback when file logging cannot be opened. |
 | `src/tidyfiles/desktop_utilities.py` | Delayed desktop tooltips and the read-only application log viewer. |
+| `src/tidyfiles/profile_dialog.py` | Filename profile list, actions, and explicit format dropdown selection. |
 | `src/tidyfiles/app.py` | CustomTkinter main window, shared controls and collection-backed Treeview, mode-aware Settings, debounced filename previews and diagnostics, column customization, appearance, and window geometry preferences. |
 | `src/tidyfiles/import_controller.py` | One active discovery session, Tk-thread result consumption, bounded incremental rendering, asynchronous final-order preparation, cancellation rollback, and shutdown coordination. |
 | `src/tidyfiles/ui_preferences.py` | Per-mode Treeview column defaults and safe preference recovery, plus window-geometry parsing and virtual-screen clamping. |
@@ -300,8 +301,8 @@ discovery service retains exclusions, metadata capture, bounded queue capacity
 file contents are read. Import does not imply filename validation or processing
 readiness.
 
-Live filename preview, token insertion, and format help are implemented.
-Profiles are planned. Collection removal, clearing, sorting, and manual movement
+Live filename previews, saved filename profiles, token insertion, and format
+help are available. Collection removal, clearing, sorting, and manual movement
 are available while idle and disabled during conflicting work. The Columns
 dialog is functional. The rename field is session-only. Auto-clean is off by
 default and can run after a complete successful rename. Counter is a session-only
@@ -311,6 +312,40 @@ types and stay blank otherwise; no media probing is performed. The File type
 column is inferred from the filename extension using Python's MIME database;
 contents are not checked. Duplicate groups, proposed names, and operation
 results are not fabricated.
+
+## Filename profile configuration
+
+The schema-1 `profiles` object maps each profile name to a definition. New and
+updated definitions have a `format` string, a `single_folder` boolean, and a
+`repacker` object. Repacker settings reuse the global key names for each
+category. For example:
+
+```json
+{
+  "Photo names": {
+    "format": "<Name> <IncNr>",
+    "single_folder": false,
+    "repacker": {
+      "photo_enabled": true, "photo_parallel": 4, "photo_format": "JPEG",
+      "video_enabled": false, "video_parallel": 4, "video_format": "MP4",
+      "audio_enabled": false, "audio_parallel": 4, "audio_format": "MP3"
+    }
+  }
+}
+```
+
+Existing schema-1 definitions containing only `format` remain readable and use
+the default Single Folder and Repacker values when applied. Invalid profile
+fields surface a configuration error and preserve the existing file. Names
+are checked case-insensitively and the three built-in labels are reserved.
+Filename syntax is validated separately from collection-specific evaluation.
+
+The Bulk Rename dialog and dropdown use the same apply path. Profile edits
+write through the atomic configuration writer. Applying a profile writes
+changed Repacker choices before changing the active expression or Single Folder
+value. The expression trace then invalidates the preview once. The collection,
+other preferences, and existing preflight and execution gates remain independent.
+The active expression and Single Folder choice still start empty and off.
 
 ## Collection filename evaluation
 
@@ -356,9 +391,10 @@ settings. A candidate comparison reports raw candidate changes separately from
 validated filename changes, so an invalid name is never promoted to a valid
 preview candidate.
 
-The Bulk Rename controls use the three built-in formats and a categorized menu
-of parser-valid insertion examples for all 20 tokens. The expression remains an
-editable session value and starts empty; it is not saved to configuration. A
+The Bulk Rename controls use saved profiles, three built-in formats, and a
+categorized menu of parser-valid insertion examples for all 20 tokens.
+The editable expression starts empty and stays session-only unless an explicit
+profile save or update captures it. A
 300 ms debounce feeds the existing single-worker service and its replaceable
 pending request. Progress passes through a bounded thread-safe queue and is
 coalesced on the Tk thread. Results are checked against request ID, expression,

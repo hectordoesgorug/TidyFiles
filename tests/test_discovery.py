@@ -10,6 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from support import NO_CONSOLE
 
 import tidyfiles.discovery as discovery_module
 from tidyfiles.collection import (
@@ -632,6 +633,7 @@ def test_junction_is_excluded_when_windows_can_create_one(tmp_path: Path) -> Non
     junction = tmp_path / "junction"
     result = subprocess.run(
         ["cmd.exe", "/c", "mklink", "/J", str(junction), str(target)],
+        creationflags=NO_CONSOLE,
         capture_output=True,
         text=True,
         check=False,

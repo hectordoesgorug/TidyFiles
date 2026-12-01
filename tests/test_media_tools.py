@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from support import NO_CONSOLE
 
 import tidyfiles.media_tools as media
 from tidyfiles.media_tools import MediaCancelled, MediaToolError
@@ -151,6 +152,7 @@ def test_bounded_command_stops_and_reaps_its_own_process(tmp_path, monkeypatch, 
     popen = subprocess.Popen
 
     def track(*args, **kwargs):
+        assert kwargs["creationflags"] == NO_CONSOLE
         child = popen(*args, **kwargs)
         children.append(child)
         return child

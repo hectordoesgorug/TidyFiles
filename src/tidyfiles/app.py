@@ -46,18 +46,22 @@ from tidyfiles.config import (
     PERCEPTUAL_THRESHOLDS,
     ConfigError,
     DuplicatePreferences,
+    FilenameProfile,
     default_config,
+    encode_filename_profile,
     get_auto_clean_enabled,
     get_auto_clear_trash_on_exit,
     get_duplicate_preferences,
     get_repacker_preferences,
     get_sorting_preferences,
+    read_filename_profile,
     save_config,
     set_auto_clean_enabled,
     set_auto_clear_trash_on_exit,
     set_duplicate_preferences,
     set_repacker_preferences,
     set_sorting_preferences,
+    validate_profile_name,
 )
 from tidyfiles.desktop_utilities import LogViewer, add_tooltip
 from tidyfiles.destination_observation import PathObservation, WindowsPathObserver
@@ -81,6 +85,7 @@ from tidyfiles.execution_preflight import (
     PreflightState,
     capture_review_plan,
 )
+from tidyfiles.filename_format import FORMAT_PRESETS
 from tidyfiles.filename_integration import (
     DiagnosticKind,
     EvaluationProgress,
@@ -119,6 +124,7 @@ from tidyfiles.perceptual_analysis import (
 )
 from tidyfiles.preflight_service import PreflightService
 from tidyfiles.probable_dialog import ProbableDuplicatesDialog
+from tidyfiles.profile_dialog import FilenameFormatComboBox, ProfilesDialog
 from tidyfiles.recovery import RecoveryInspection, RecoveryInspector
 from tidyfiles.rename_executor import (
     RenameExecutor,
@@ -178,11 +184,6 @@ _MEDIA_WRITE_PHASES = {
     "auto_cleaning", "deduplicating", "probable_trash", "purging", "post_verify",
     "repack_preparing", "repack_modifying", "repack_recovery",
 }
-_FORMAT_PRESETS = (
-    "<DirName> <IncNr>",
-    "<SubDirName> <IncNr>",
-    "<Name> <IncNr>",
-)
 _COLUMN_INDEX = {column.identifier: index for index, column in enumerate(COLUMNS)}
 _SORT_LABELS = {
     SortCriterion.FILE_TYPE_AND_NAME: "File Type + Name",
@@ -480,6 +481,7 @@ class _MainWindow:
         self._import_allows_deduplicate = True
         self._unsynced_selection: tuple[UUID, ...] | None = None
         self._format_reference_dialog: ctk.CTkToplevel | None = None
+        self._profiles_dialog: ProfilesDialog | None = None
         self._preview_details_dialog: ctk.CTkToplevel | None = None
         self._preview_details_textbox: ctk.CTkTextbox | None = None
         self._context_entry_id: UUID | None = None
@@ -600,10 +602,10 @@ class _MainWindow:
         formats.grid_columnconfigure(1, weight=1)
         ctk.CTkLabel(formats, text="Rename Format").grid(row=0, column=0, padx=(0, 7))
         self.rename_format = tk.StringVar(master=self.root, value="")
-        self.format_field = ctk.CTkComboBox(
+        self.format_field = FilenameFormatComboBox(
             formats,
             variable=self.rename_format,
-            values=list(_FORMAT_PRESETS),
+            values=list(FORMAT_PRESETS),
             state="normal",
             height=30,
             command=self._on_preset_selected,
@@ -618,7 +620,9 @@ class _MainWindow:
             command=self._show_insert_token_menu,
         )
         self.insert_token_button.grid(row=0, column=2, padx=3)
-        self.profiles_button = _disabled_button(formats, text="Profiles", width=85)
+        self.profiles_button = ctk.CTkButton(
+            formats, text="Profiles", width=85, command=self.open_profiles
+        )
         self.profiles_button.grid(row=0, column=3, padx=3)
         self.format_reference_button = ctk.CTkButton(
             formats, text="Format Reference", width=125, command=self.open_format_reference
@@ -918,7 +922,7 @@ class _MainWindow:
             (self.auto_clean_switch, _AUTO_CLEAN_DISCLOSURE, "auto_clean"),
         ):
             self._add_mode_tooltip(widget, description, feature)
-        add_tooltip(self.profiles_button, "Filename profile management is not yet available.")
+        self._add_mode_tooltip(self.profiles_button, "Manage saved filename profiles.", "rename")
         add_tooltip(self.counter_switch, "Sequence validation is not yet implemented.")
         add_tooltip(self.columns_button, "Customize the visible file table columns.")
         self._add_mode_tooltip(self.sort_dropdown, "Choose the collection sort criterion.", "order")
@@ -931,6 +935,8 @@ class _MainWindow:
     def _apply_mode(self, mode: str) -> None:
         self.active_mode = mode
         self.root.active_mode = mode
+        if mode != "Bulk Rename" and self._profiles_dialog is not None:
+            self._profiles_dialog.destroy()
         preferences = self.column_preferences[mode]
         self.tree.configure(displaycolumns=preferences.visible)
         for identifier in MODE_COLUMNS[mode]:
@@ -980,15 +986,148 @@ class _MainWindow:
             self._update_control_states()
 
     def _on_preset_selected(self, value: str) -> None:
-        if (
-            not self._mode_allows("rename")
-            or self._settings_locked()
-            or value not in _FORMAT_PRESETS
-        ):
+        if not self._mode_allows("rename") or self._settings_locked():
             return
-        self.rename_format.set(value)
+        if value in FORMAT_PRESETS:
+            self.rename_format.set(value)
+        elif not self._apply_filename_profile(value):
+            return
         self.format_field._entry.icursor("end")
         self.format_field._entry.focus_set()
+
+    def _profile_actions_available(self) -> bool:
+        return (
+            self._mode_allows("rename")
+            and not self._settings_locked()
+            and not self._import_is_busy()
+            and not self._finishing_import
+            and not self._collection_operation_pending
+            and self.coordinator.current is None
+            and self._pending_perceptual is None
+            and self._files_excluded_dialog is None
+            and self._unsynced_selection is None
+        )
+
+    def _refresh_profile_controls(self) -> None:
+        available = self._profile_actions_available()
+        self._set_button_available(self.profiles_button, available)
+        names = sorted(self.config["profiles"], key=str.casefold) if available else []
+        values = [*names, *FORMAT_PRESETS]
+        if self.format_field.cget("values") != values:
+            self.format_field.configure(values=values)
+        if self._profiles_dialog is not None:
+            self._profiles_dialog.set_available(available)
+
+    def open_profiles(self) -> None:
+        if not self._profile_actions_available():
+            return
+        if self._profiles_dialog is not None:
+            self._profiles_dialog.deiconify()
+            self._profiles_dialog.lift()
+            self._profiles_dialog.focus_force()
+            return
+        dialog = ProfilesDialog(self.root, self._handle_profile_action)
+        self._profiles_dialog = dialog
+
+        def on_destroy(event: tk.Event[Any]) -> None:
+            if event.widget is dialog:
+                self._profiles_dialog = None
+
+        dialog.bind("<Destroy>", on_destroy, add="+")
+        dialog.show_profiles(self.config["profiles"])
+
+    def _persist_profile_config(self, candidate: dict[str, Any]) -> None:
+        if self.config_path is None:
+            raise ConfigError("The configuration location is unavailable.")
+        save_config(self.config_path, candidate)
+        self.config = candidate
+        self.settings = candidate["global_settings"]
+
+    def _apply_filename_profile(self, name: str) -> bool:
+        profiles = self.config["profiles"]
+        if not self._profile_actions_available() or name not in profiles:
+            return False
+        dialog = self._profiles_dialog
+        if dialog is not None:
+            dialog.status.configure(text="")
+        try:
+            profile = read_filename_profile(profiles[name])
+            if profile.repacker != self._repacker_preferences:
+                candidate = deepcopy(self.config)
+                set_repacker_preferences(candidate, profile.repacker)
+                self._persist_profile_config(candidate)
+        except ConfigError as error:
+            messagebox.showerror("Could not apply filename profile", str(error),
+                                 parent=dialog or self.root)
+            return False
+        self._repacker_preferences = profile.repacker
+        self._single_folder = profile.single_folder
+        self.rename_format.set(profile.expression)
+        if dialog is not None:
+            dialog.status.configure(text="Profile applied.")
+        return True
+
+    def _handle_profile_action(self, action: str, selected: str | None, name: str) -> None:
+        dialog = self._profiles_dialog
+        profiles = self.config["profiles"]
+        if dialog is None or not self._profile_actions_available():
+            return
+        if action != "Save" and (selected is None or selected not in profiles):
+            return
+        dialog.status.configure(text="")
+        if action == "Apply":
+            assert selected is not None
+            self._apply_filename_profile(selected)
+            return
+        try:
+            if action in {"Save", "Rename"}:
+                target = validate_profile_name(
+                    name, profiles, replacing=selected if action == "Rename" else None
+                )
+                if action == "Rename" and target == selected:
+                    return
+            else:
+                assert selected is not None
+                target = selected
+            record = None
+            if action in {"Save", "Update"}:
+                record = encode_filename_profile(FilenameProfile(
+                    self.rename_format.get(), self._single_folder, self._repacker_preferences,
+                ))
+            if action in {"Delete", "Update"}:
+                question = (
+                    f"Delete the saved profile {selected!r}?"
+                    if action == "Delete" else f"Replace the saved profile {selected!r}?"
+                )
+                if not messagebox.askyesno(f"{action} filename profile", question, parent=dialog):
+                    return
+                if (
+                    self._profiles_dialog is not dialog
+                    or not self._profile_actions_available()
+                    or self.config["profiles"].get(target) != profiles[target]
+                ):
+                    return
+            candidate = deepcopy(self.config)
+            saved = candidate["profiles"]
+            if action == "Delete":
+                del saved[target]
+            elif action == "Rename":
+                assert selected is not None
+                saved[target] = saved.pop(selected)
+            elif record is not None:
+                saved[target] = record
+            else:
+                return
+            self._persist_profile_config(candidate)
+        except ConfigError as error:
+            messagebox.showerror("Could not save filename profiles", str(error), parent=dialog)
+            return
+        self._refresh_profile_controls()
+        dialog.show_profiles(saved, target if action != "Delete" else None)
+        dialog.status.configure(text={
+            "Save": "Profile saved.", "Rename": "Profile renamed.",
+            "Update": "Profile updated.", "Delete": "Profile deleted.",
+        }[action])
 
     def _on_destination_option_changed(self, switch: ctk.CTkSwitch | None = None) -> None:
         if self._mode_allows("single_folder") and not self._settings_locked():
@@ -3811,6 +3950,7 @@ class _MainWindow:
         self.format_field.configure(state="normal" if rename else "disabled")
         self._set_button_available(self.insert_token_button, rename)
         self._set_button_available(self.format_reference_button, rename)
+        self._refresh_profile_controls()
         self._sync_processing_switches()
         if self.settings_window is not None:
             self._refresh_mode_settings()

@@ -7,6 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from support import NO_CONSOLE
 
 import tidyfiles.cleanup as cleanup_module
 import tidyfiles.storage as storage
@@ -249,6 +250,7 @@ def test_auto_clean_does_not_follow_junctions(runtime, tmp_path):
     junction = root / "linked-folder"
     result = subprocess.run(
         f'cmd.exe /d /c mklink /J "{junction}" "{outside}"',
+        creationflags=NO_CONSOLE,
         capture_output=True,
         text=True,
         check=False,
@@ -714,6 +716,7 @@ def test_trash_clear_does_not_follow_junction_outside_managed_batch(runtime, tmp
     junction = batch / "linked"
     linked = subprocess.run(
         f'cmd.exe /d /c mklink /J "{junction}" "{outside}"',
+        creationflags=NO_CONSOLE,
         capture_output=True,
         text=True,
         check=False,

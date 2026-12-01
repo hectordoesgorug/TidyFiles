@@ -13,10 +13,11 @@ from uuid import uuid4
 
 import customtkinter as ctk
 import pytest
+from support import NO_CONSOLE, create_test_window
 
 import tidyfiles.app as app_module
 import tidyfiles.discovery as discovery_module
-from tidyfiles.app import _ApplicationRoot, create_main_window
+from tidyfiles.app import _ApplicationRoot
 from tidyfiles.collection import (
     FileMetadataSnapshot,
     ImportDiagnostic,
@@ -105,7 +106,7 @@ def test_import_issues_omit_confirmed_corruption(tmp_path, monkeypatch, caplog, 
 
     config = default_config()
     config["global_settings"].update(pre_verify=True, duplicate_checker=False)
-    root = create_main_window(config)
+    root = create_test_window(config)
     app = root.application
     if mixed:
         verify = app._integrity_verifier.verify
@@ -236,7 +237,7 @@ def test_pre_verification_and_purge_workflow(tmp_path, monkeypatch, scenario):
     )
     if audio:
         _mock_wav_probe(monkeypatch)
-    root = create_main_window(config)
+    root = create_test_window(config)
     app = root.application
     verifies, exact, perceptual, popups = [], [], [], []
     entered, release = threading.Event(), threading.Event()
@@ -506,7 +507,7 @@ def test_post_verification_before_auto_clean(tmp_path, monkeypatch, enabled):
     config_path = tmp_path / "config.json"
     if audio:
         _mock_wav_probe(monkeypatch)
-    root = create_main_window(default_config(), config_path)
+    root = create_test_window(default_config(), config_path)
     app = root.application
     entered, release = threading.Event(), threading.Event()
     calls, summaries, statuses = [], [], []
@@ -592,7 +593,7 @@ def test_exact_duplicate_workflow(tmp_path, monkeypatch, caplog, choice):
     monkeypatch.setattr(storage, "application_directory", lambda: app_dir)
     monkeypatch.setattr(duplicate_module, "_hash_source", lambda *_: b"forced hash collision")
     storage.managed_trash_path.cache_clear()
-    root = create_main_window(default_config(), tmp_path / "config.json")
+    root = create_test_window(default_config(), tmp_path / "config.json")
     app = root.application
     folder = tmp_path / "import"
     folder.mkdir()
@@ -751,6 +752,7 @@ def _run_gui_test_in_isolated_process(test_name: str, file: str = __file__) -> b
         capture_output=True,
         text=True,
         env=environment,
+        creationflags=NO_CONSOLE,
         timeout=90,
         check=False,
     )
@@ -784,7 +786,7 @@ def test_perceptual_import_and_review(tmp_path, monkeypatch, scenario):
     config["global_settings"].update(
         perceptual_hashing=scenario != "none", duplicate_checker=scenario != "disabled"
     )
-    root = create_main_window(config)
+    root = create_test_window(config)
     app = root.application
     a, b, keep, exact = (tmp_path / name for name in ("a.png", "b.png", "keep.txt", "z.png"))
     keep.write_bytes(b"other file")
@@ -1004,7 +1006,7 @@ def test_portable_media_settings_do_not_block_rename_and_refresh_after_import(
     monkeypatch.setattr(app_module, "check_media_tools", startup_check)
     monkeypatch.setattr(media, "run_media_command", version)
     config_path = tmp_path / "config.json"
-    root = create_main_window(default_config(), config_path)
+    root = create_test_window(default_config(), config_path)
     app = root.application
     fixture = tmp_path / "ordinary.txt"
     fixture.write_text("ordinary", encoding="utf-8")
@@ -1093,11 +1095,12 @@ def test_main_window_collection_columns_import_and_persistence(
     config["global_settings"]["appearance_mode"] = "Dark"
     config["global_settings"]["window_geometry"] = "1400x900+5000+5000"
     config["global_settings"].update(auto_clean=True, duplicate_checker=False)
-    root = create_main_window(config, config_path)
+    root = create_test_window(config, config_path)
     app = root.application
     closed = False
     close_release = threading.Event()
     try:
+        root.deiconify()
         root.update()
         assert root.active_mode == "Bulk Rename"
         assert app.collection is root.working_collection
@@ -1111,8 +1114,10 @@ def test_main_window_collection_columns_import_and_persistence(
             "status",
         )
         assert app.appearance_mode == "Dark"
+        assert root.winfo_viewable()
         assert root.winfo_x() + root.winfo_width() <= sum(app._virtual_screen_bounds()[::2])
         assert root.winfo_y() + root.winfo_height() <= sum(app._virtual_screen_bounds()[1::2])
+        root.withdraw()
 
         assert app.columns_button.cget("state") == "normal"
         assert app.auto_clean_switch.cget("state") == "normal"
@@ -1124,11 +1129,11 @@ def test_main_window_collection_columns_import_and_persistence(
             app.controls["remove"],
             app.controls["clear_all"],
             *app.movement_buttons.values(),
-            app.profiles_button,
             app.process_button,
         ):
             assert control.cget("state") == "disabled"
         assert app.insert_token_button.cget("state") == "normal"
+        assert app.profiles_button.cget("state") == "normal"
         assert app.format_reference_button.cget("state") == "normal"
         assert app.sort_dropdown.cget("state") == "normal"
         assert app.sort_direction_button.cget("state") == "normal"
@@ -1496,7 +1501,7 @@ def test_process_button_runs_conflict_free_plan_without_review(tmp_path, monkeyp
     monkeypatch.setattr(app_module, "JournalStore", lambda: journals)
     monkeypatch.setattr(app_module.messagebox, "showinfo", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(app_module.messagebox, "showwarning", lambda *_args, **_kwargs: None)
-    root = create_main_window(default_config(), tmp_path / "config.json")
+    root = create_test_window(default_config(), tmp_path / "config.json")
     app = root.application
     try:
         root.update()
@@ -1548,7 +1553,7 @@ def test_collision_subset_processes_only_confirmed_unaffected_file(
     monkeypatch.setattr(app_module, "JournalStore", lambda: journals)
     monkeypatch.setattr(app_module.messagebox, "showinfo", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(app_module.messagebox, "showwarning", lambda *_args, **_kwargs: None)
-    root = create_main_window(default_config(), tmp_path / "config.json")
+    root = create_test_window(default_config(), tmp_path / "config.json")
     app = root.application
     try:
         root.update()
@@ -1592,7 +1597,7 @@ def test_invalid_filename_blocks_and_changed_preflight_requires_review(
     journals = JournalStore(app_dir=tmp_path / "app", local_app_data=tmp_path / "local")
     monkeypatch.setattr(app_module, "JournalStore", lambda: journals)
     monkeypatch.setattr(app_module.messagebox, "showinfo", lambda *_args, **_kwargs: None)
-    root = create_main_window(default_config(), tmp_path / "config.json")
+    root = create_test_window(default_config(), tmp_path / "config.json")
     app = root.application
     try:
         root.update()
@@ -1651,7 +1656,7 @@ def test_single_folder_and_auto_clean_use_the_original_folder_snapshot(
     monkeypatch.setattr(app_module, "JournalStore", lambda: journals)
     monkeypatch.setattr(app_module.messagebox, "askyesno", lambda *_args, **_kwargs: True)
     monkeypatch.setattr(app_module.messagebox, "showinfo", lambda *_args, **_kwargs: None)
-    root = create_main_window(default_config(), tmp_path / "config.json")
+    root = create_test_window(default_config(), tmp_path / "config.json")
     app = root.application
     try:
         root.update()
@@ -1712,7 +1717,7 @@ def test_incomplete_import_requires_acknowledgment_before_rename(tmp_path, monke
         "askyesno",
         lambda title, *_args, **_kwargs: acknowledgments.append(title) or True,
     )
-    root = create_main_window(default_config(), tmp_path / "config.json")
+    root = create_test_window(default_config(), tmp_path / "config.json")
     app = root.application
     try:
         root.update()
@@ -1782,7 +1787,7 @@ def test_manual_trash_clear_requires_confirmation_and_auto_clear_defaults_off(
         app_module.messagebox, "askyesno", lambda *_args, **_kwargs: next(answers)
     )
     monkeypatch.setattr(app_module.messagebox, "showinfo", lambda *_args, **_kwargs: None)
-    root = create_main_window(default_config(), tmp_path / "config.json")
+    root = create_test_window(default_config(), tmp_path / "config.json")
     app = root.application
     try:
         root.update()
@@ -1833,7 +1838,7 @@ def test_auto_clear_trash_runs_only_during_enabled_normal_exit(tmp_path, monkeyp
     monkeypatch.setattr(app_module, "TrashClearService", lambda *_args: service)
     config = default_config()
     config["global_settings"]["auto_clear_trash_on_exit"] = True
-    root = create_main_window(config, tmp_path / "config.json")
+    root = create_test_window(config, tmp_path / "config.json")
     app = root.application
     root.update()
 
@@ -1891,7 +1896,7 @@ def test_auto_clear_trash_exit_silently_handles_empty_and_cleared_trash(
         monkeypatch.setattr(cleanup_module, "remove_file", fail_remove_file)
     journals = JournalStore(app_dir=tmp_path / "app", local_app_data=local_app_data)
     monkeypatch.setattr(app_module, "JournalStore", lambda: journals)
-    root = create_main_window(default_config(), tmp_path / "config.json")
+    root = create_test_window(default_config(), tmp_path / "config.json")
     app = root.application
     try:
         root.update()
@@ -1988,7 +1993,7 @@ def test_startup_recovery_notice_shows_paths_stages_and_explorer_location(
     monkeypatch.setattr(app_module, "JournalStore", lambda: journals)
     monkeypatch.setattr(app_module, "RecoveryInspector", Inspector)
     monkeypatch.setattr(app_module.subprocess, "Popen", lambda arguments: opened.append(arguments))
-    root = create_main_window(default_config(), tmp_path / "config.json")
+    root = create_test_window(default_config(), tmp_path / "config.json")
     app = root.application
     try:
         root.update()
@@ -2073,7 +2078,7 @@ def test_recovery_record_clearing_confirms_selection_and_refreshes_warnings(
         "showinfo",
         lambda title, message, **_options: infos.append((title, message)),
     )
-    root = create_main_window(default_config(), tmp_path / "config.json")
+    root = create_test_window(default_config(), tmp_path / "config.json", mapped=True)
     app = root.application
     try:
         root.update()
@@ -2081,6 +2086,7 @@ def test_recovery_record_clearing_confirms_selection_and_refreshes_warnings(
         transactions_list = app._recovery_transaction_list
         clear_button = app._recovery_clear_button
         assert transactions_list is not None and clear_button is not None
+        _wait_for(root, transactions_list.winfo_viewable)
         transactions_list.selection_set(0, 1)
         transactions_list.event_generate("<<ListboxSelect>>")
         root.update()
@@ -2127,7 +2133,7 @@ def test_modifying_phase_disables_conflicting_actions_and_blocks_cancel_and_clos
     journals = JournalStore(app_dir=tmp_path / "app", local_app_data=tmp_path / "local")
     monkeypatch.setattr(app_module, "JournalStore", lambda: journals)
     monkeypatch.setattr(app_module.messagebox, "showinfo", lambda *_args, **_kwargs: None)
-    root = create_main_window(default_config(), tmp_path / "config.json")
+    root = create_test_window(default_config(), tmp_path / "config.json")
     app = root.application
     entered_modification = threading.Event()
     release_modification = threading.Event()
@@ -2188,7 +2194,7 @@ def test_movement_button_geometry_stays_stable_during_collection_updates(
     (tmp_path / "local").mkdir()
     journals = JournalStore(app_dir=tmp_path / "app", local_app_data=tmp_path / "local")
     monkeypatch.setattr(app_module, "JournalStore", lambda: journals)
-    root = create_main_window(default_config(), tmp_path / "config.json")
+    root = create_test_window(default_config(), tmp_path / "config.json", mapped=True)
     app = root.application
 
     def geometry():
@@ -2246,7 +2252,7 @@ def test_process_button_colors_follow_availability_in_both_themes(tmp_path, monk
     (tmp_path / "local").mkdir()
     journals = JournalStore(app_dir=tmp_path / "app", local_app_data=tmp_path / "local")
     monkeypatch.setattr(app_module, "JournalStore", lambda: journals)
-    root = create_main_window(default_config(), tmp_path / "config.json")
+    root = create_test_window(default_config(), tmp_path / "config.json")
     app = root.application
     try:
         root.update()
@@ -2284,7 +2290,7 @@ def test_settings_opens_repeatedly_after_switching_light_and_dark(tmp_path, monk
     (tmp_path / "local").mkdir()
     journals = JournalStore(app_dir=tmp_path / "app", local_app_data=tmp_path / "local")
     monkeypatch.setattr(app_module, "JournalStore", lambda: journals)
-    root = create_main_window(default_config(), tmp_path / "config.json")
+    root = create_test_window(default_config(), tmp_path / "config.json", mapped=True)
     app = root.application
     try:
         root.update()
@@ -2384,7 +2390,7 @@ def test_empty_managed_trash_states_show_message_without_clearing(tmp_path, monk
             "Empty Trash must not ask for deletion confirmation"
         ),
     )
-    root = create_main_window(default_config(), tmp_path / "config.json")
+    root = create_test_window(default_config(), tmp_path / "config.json")
     app = root.application
     try:
         root.update()
@@ -2430,7 +2436,7 @@ def test_manual_clear_trash_confirms_and_removes_empty_recognized_batches(tmp_pa
         "showwarning",
         lambda _title, message, **_options: results.append(message),
     )
-    root = create_main_window(default_config(), tmp_path / "config.json")
+    root = create_test_window(default_config(), tmp_path / "config.json")
     app = root.application
     try:
         app.clear_trash()
@@ -2458,7 +2464,7 @@ def test_failed_import_view_rebuild_blocks_rename_until_refresh(tmp_path, monkey
     discarded.write_bytes(b"discarded")
     journals = JournalStore(app_dir=tmp_path / "app", local_app_data=tmp_path / "local")
     monkeypatch.setattr(app_module, "JournalStore", lambda: journals)
-    root = create_main_window(default_config(), tmp_path / "config.json")
+    root = create_test_window(default_config(), tmp_path / "config.json")
     app = root.application
     try:
         _import_files(app, root, monkeypatch, prior)
@@ -2516,7 +2522,7 @@ def test_rename_progress_shows_measured_elapsed_and_delays_eta(tmp_path, monkeyp
     (tmp_path / "local").mkdir()
     journals = JournalStore(app_dir=tmp_path / "app", local_app_data=tmp_path / "local")
     monkeypatch.setattr(app_module, "JournalStore", lambda: journals)
-    root = create_main_window(default_config(), tmp_path / "config.json")
+    root = create_test_window(default_config(), tmp_path / "config.json")
     app = root.application
     job_id = uuid4()
     monkeypatch.setattr(

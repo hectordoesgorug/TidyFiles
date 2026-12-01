@@ -112,6 +112,39 @@ all filesystem changes. With that copy closed, seed distinct test text in
     analysis options are preserved. Check that a modifying operation locks the
     other relevant actions until it finishes.
 
+## Filename profile acceptance
+
+Manual acceptance is pending. Use an isolated app copy and disposable source
+files for processing. [Isolated app setup](REPACKER_TESTING.md#prepare-and-reset-the-fixtures)
+
+1. Open Profiles with no saved definitions and check the empty state.
+2. Enter a valid expression and save a profile with an empty collection.
+3. Save more profiles and check alphabetical order in the dialog and dropdown.
+4. Select a saved profile in the dialog and click Apply.
+5. Apply a different profile by selecting it from the Rename Format dropdown.
+6. Select each of the three built-in formats and check that only the expression changes.
+7. Apply a profile and verify Single Folder and all three Repacker categories,
+   including each enable switch, worker count, and output format.
+8. Compare unrelated settings before and after applying a profile.
+9. Edit the applied expression and verify the saved definition stays intact.
+10. Use Update and confirm replacement of the selected definition.
+11. Enter a new name and use Rename. Verify the saved contents and active
+    expression are retained.
+12. Cancel Delete and verify the definition remains. Confirm Delete and verify
+    the active expression and operation options are retained.
+13. Try an empty name, a case-only duplicate, a built-in label, and an invalid
+    expression. Check that validation leaves the configuration intact.
+14. With disposable files imported, apply a profile and compare the refreshed
+    filenames with the expected results. Check that the source files remain intact.
+15. Switch through all three modes. Verify Profiles is available in Bulk Rename
+    and the expression and collection are preserved.
+16. Restart the app. Check the saved profile list and verify that the active
+    expression and collection start empty and Single Folder starts off.
+17. Check Light and Dark appearance, resizing, long-name scrolling, expression
+    scrolling, and opening the dialog twice.
+18. Process an ordinary rename and a combined Rename + Repack using disposable
+    fixtures. Compare installed paths with the reviewed destinations.
+
 ## Local checks
 
 ```powershell
@@ -125,6 +158,27 @@ git diff --check
 The current GitHub Actions workflow runs on Windows with Python 3.13 and runs
 Ruff and pytest after installing `.[dev]`. Local compile checks and manual GUI
 review remain separate from those CI results.
+
+Nonvisual Tk tests withdraw the application window before processing events.
+The test fixture also keeps its dialogs hidden when a workflow explicitly
+reopens them. Test subprocesses use the Windows no-console flag and retain
+their existing output capture. Real media tests use the same no-console media
+runner as the application.
+
+The following cases still require a mapped window:
+
+- `test_app.py` maps the main-window integration test for the screen-boundary
+  check, the movement-button test for measured widget geometry, the Settings
+  appearance test for visibility and reopening, and the recovery clearing
+  test for Tk listbox selection event delivery.
+- `test_desktop_controls.py` maps the shared-controls test for on-screen layout
+  at minimum width and the tooltip and log-viewer test for Tk hover events
+  and tooltip visibility.
+- `collection_controls_worker.py` maps the two movement and drag tests, the
+  busy-controls and keyboard/context-menu tests, the native column-resizing
+  test, and the Columns dialog test. These use real Treeview row or header
+  hit-testing, native focus, or pointer event delivery. The separate restart
+  subprocesses read persisted state with withdrawn windows.
 
 The default suite runs without portable media executables. With a local pair
 installed as described in the [README](../README.md#optional-media-tools), run

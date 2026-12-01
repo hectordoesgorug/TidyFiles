@@ -3,6 +3,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from support import NO_CONSOLE
+
 from tidyfiles import startup
 from tidyfiles.storage import StorageLocation
 
@@ -42,6 +44,7 @@ def test_importing_entry_point_does_not_write_app_data(tmp_path: Path) -> None:
         [sys.executable, "-c", "import tidyfiles.__main__"],
         cwd=tmp_path,
         env=environment,
+        creationflags=NO_CONSOLE,
         capture_output=True,
         text=True,
         timeout=10,
