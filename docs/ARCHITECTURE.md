@@ -58,6 +58,7 @@ docstring. Import implementation modules directly from the paths below.
 | `src/tidyfiles/ui/desktop_utilities.py` | Delayed desktop tooltips, About dialog, and read-only application log viewer. |
 | `src/tidyfiles/ui/profile_dialog.py` | Filename profile list, actions, and explicit format dropdown selection. |
 | `src/tidyfiles/ui/columns_dialog.py` | Mode-specific column checklist, Restore Defaults control, and dialog lifecycle. |
+| `src/tidyfiles/ui/recovery_dialog.py` | Recovery inspection details, transaction and path selection, action controls, and modal lifecycle. |
 | `src/tidyfiles/ui/result_feedback.py` | Rename result summaries and shared Trash outcome classification. |
 | `src/tidyfiles/ui/app.py` | CustomTkinter main window, shared controls and collection-backed Treeview, mode-aware Settings, debounced filename previews and diagnostics, column customization, appearance, and window geometry preferences. |
 | `src/tidyfiles/collection/import_controller.py` | One active discovery session, Tk-thread result consumption, bounded incremental rendering, asynchronous final-order preparation, cancellation rollback, and shutdown coordination. |
@@ -723,7 +724,13 @@ state changes.
 
 The GUI also connects read-only startup recovery inspection, confirmed manual
 recovery-record dismissal, manual Trash clearing, and the independent
-Auto-Clear Trash setting for normal exit. Settings windows are raised and
+Auto-Clear Trash setting for normal exit. The recovery dialog presents the
+inspection and reports selected transaction IDs and paths. The main window
+determines action availability, protects unresolved Repacker records, and
+rechecks availability and dialog identity after a clear confirmation. Journal
+clearing and Repacker retry continue through the existing services.
+
+Settings windows are raised and
 deiconified when opened or reused. A delayed visibility restore handles the
 temporary withdrawal used by CustomTkinter's Windows titlebar update.
 Standalone Repacker shares these processing and recovery controls.

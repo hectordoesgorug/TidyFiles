@@ -53,7 +53,7 @@ acceptance passed on December 1, 2026. [Filename engine audit](FILENAME_ENGINE_C
 | M6-A | Implemented | Shared controls, mode-aware Settings, tooltips, and application log management. Manual acceptance deferred to M6-E. |
 | M6-B | Implemented | Filename profile management, atomic persistence, and Bulk Rename dropdown integration. Manual acceptance deferred to M6-E. |
 | M6-C | Implemented | Keyboard shortcuts and About. Manual acceptance deferred to M6-E. |
-| M6.1 | In progress | Source relocation and result feedback extraction passed local and hosted Windows verification. Columns dialog extraction passed local Windows verification. |
+| M6.1 | In progress | Source relocation, result feedback extraction, and Columns dialog extraction passed local and hosted Windows verification. Recovery dialog extraction passed local Windows verification. |
 | M6.2 | Planned | Final documentation and repository audit after M6.1 and before M7. Required before the first stable v1.0.0 release. |
 | M7 | Planned | End-to-end integration, packaging, release readiness, and coverage closure. |
 
@@ -1554,8 +1554,30 @@ mapped dialog test now also verifies Restore Defaults and callbacks from
 closed dialogs. The full Windows suite on Python 3.13.17 passed 1,027 tests
 in 380.96 seconds, with zero failures or skips. All 1,027 default test IDs
 and 44 worker IDs matched the baseline in order. Ruff, compileall, pip check,
-Git whitespace checks, and local documentation link checks passed. Hosted
-Windows CI for the Columns dialog extraction is pending.
+Git whitespace checks, and local documentation link checks passed.
+Hosted Windows CI for Columns dialog commit
+`eba2812f9c1b9d8dae82605363d98c836fffa509` passed Ruff and 1,027 tests
+in 356.33 seconds.
+[Passing Columns dialog job](https://github.com/hectordoesgorug/TidyFiles/actions/runs/46770825540/job/143083554071)
+
+### Recovery dialog extraction
+
+`ui/recovery_dialog.py` presents the inspection, owns transaction and path
+selection, and manages the modal window. The main window keeps action
+availability checks, protected Repacker IDs, clear confirmation, and journal
+and retry coordination. A clear request is discarded if the dialog closes or
+conflicting work begins during confirmation.
+
+On December 2, 2026, the focused Windows suite passed 97 tests in 34.20
+seconds. The full Windows suite on Python 3.13.17 passed 1,027 tests in
+398.78 seconds, with zero failures or skips. All 1,027 default test IDs and
+44 worker IDs matched the baseline in order. Existing desktop tests gained
+coverage for stale actions, protected and mixed selections, confirmation
+cancellation and rechecks, and Explorer fallback and launch failure. Ruff,
+compileall, pip check, Git whitespace checks, and local documentation link
+and anchor checks passed. The opt-in real-media suite was outside the scope
+of the presentation extraction. Hosted Windows CI for the Recovery dialog
+extraction is pending.
 
 ## M6.2 — Final documentation and repository audit
 

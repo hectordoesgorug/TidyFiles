@@ -552,12 +552,15 @@ def test_repacker_recovery_retries_without_discarding_protected_original(
     else:
         assert status == "Recovery required"
     assert "recovery required" in messages[-1][1].lower()
-    assert app._recovery_transaction_list is not None
-    app._recovery_transaction_list.selection_set(0)
+    dialog = app._recovery_dialog
+    assert dialog is not None
+    assert dialog._transaction_list is not None
+    dialog._transaction_list.selection_set(0)
     app._update_recovery_clear_button()
-    assert app._recovery_clear_button.cget("state") == "disabled"
-    assert app._recovery_retry_button.cget("state") == "normal"
-    app._recovery_retry_button.invoke()
+    assert dialog._clear_button.cget("state") == "disabled"
+    assert dialog._retry_button is not None
+    assert dialog._retry_button.cget("state") == "normal"
+    dialog._retry_button.invoke()
     _wait_for(root, lambda: app._processing_phase == "idle")
     (updated,) = app.collection.snapshot().entries
     assert (

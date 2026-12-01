@@ -1944,7 +1944,12 @@ def test_startup_recovery_notice_shows_paths_stages_and_explorer_location(
         "test_startup_recovery_notice_shows_paths_stages_and_explorer_location"
     ):
         return
-    from tidyfiles.transactions.transaction_journal import JournalStore
+    from tidyfiles.transactions.recovery import RecoveryInspection
+    from tidyfiles.transactions.transaction_journal import (
+        JournalStore,
+        RecoveryLocation,
+        RecoveryStatus,
+    )
 
     (tmp_path / "local").mkdir()
     journals = JournalStore(app_dir=tmp_path / "app", local_app_data=tmp_path / "local")
@@ -1971,7 +1976,7 @@ def test_startup_recovery_notice_shows_paths_stages_and_explorer_location(
         recorded_stage="before_rename",
         recorded_outcome=SimpleNamespace(value="pending"),
         detail=None,
-        paths=(observation,),
+        paths=(observation, observation),
     )
     transaction = SimpleNamespace(
         transaction_id=uuid4(),
@@ -2008,13 +2013,80 @@ def test_startup_recovery_notice_shows_paths_stages_and_explorer_location(
         details = box.get("1.0", "end")
         assert "before_rename" in details
         assert str(source) in details
-        paths = app._recovery_path_list
+        assert box.cget("state") == "disabled"
+        assert root.grab_current() is dialog
+        app._show_recovery_inspection(inspection)
+        assert app._recovery_dialog is dialog
+        paths = dialog._path_list
         assert paths is not None
+        assert paths.get(0, "end") == (str(journal_path), str(source))
+        open_button = next(
+            widget for widget in _descendants(dialog)
+            if isinstance(widget, ctk.CTkButton)
+            and widget.cget("text") == "Open selected location in File Explorer"
+        )
+        open_button.invoke()
+        assert not opened
         paths.selection_set(0)
-        app._open_selected_recovery_location()
+        open_button.invoke()
         assert opened == [["explorer.exe", "/select,", str(journal_path)]]
+
+        journal_path.unlink()
+        open_button.invoke()
+        assert opened[-1] == ["explorer.exe", "/select,", str(tmp_path)]
+        errors = []
+
+        def fail_to_open(_arguments):
+            raise OSError("Explorer unavailable")
+
+        monkeypatch.setattr(app_module.subprocess, "Popen", fail_to_open)
+        monkeypatch.setattr(
+            app_module.messagebox, "showerror", lambda title, message, **_: errors.append(
+                (title, message)
+            ),
+        )
+        open_button.invoke()
+        assert errors == [("Could not open File Explorer", "Explorer unavailable")]
+        stale_open = open_button.cget("command")
+        dialog.close()
+        assert app._recovery_dialog is None
+        assert root.grab_current() is None
+
+        app._show_recovery_inspection(None, OSError("Inspection unavailable"))
+        error_dialog = app._recovery_dialog
+        assert error_dialog is not None
+        error_label = "Recovery inspection could not complete: Inspection unavailable"
+        assert any(
+            isinstance(widget, ctk.CTkLabel)
+            and widget.cget("text") == error_label
+            for widget in _descendants(error_dialog)
+        )
+        error_details = next(
+            widget for widget in _descendants(error_dialog) if isinstance(widget, ctk.CTkTextbox)
+        )
+        assert error_details.get("1.0", "end").strip() == "No transaction details are available."
+        assert error_dialog.selected_transaction_ids() == ()
+        stale_open()
+        assert len(errors) == 1
+        error_dialog.tk.call(error_dialog.protocol("WM_DELETE_WINDOW"))
+        assert app._recovery_dialog is None
+
+        storage = RecoveryLocation(
+            journal_path, RecoveryStatus.DAMAGED, detail="Unreadable journal",
+        )
+        app._show_recovery_inspection(RecoveryInspection((), (storage,)))
+        storage_dialog = app._recovery_dialog
+        assert storage_dialog is not None
+        storage_details = next(
+            widget for widget in _descendants(storage_dialog) if isinstance(widget, ctk.CTkTextbox)
+        ).get("1.0", "end")
+        assert f"Recovery storage: damaged · {journal_path}" in storage_details
+        assert "Unreadable journal" in storage_details
+        assert storage_dialog._path_list.get(0, "end") == (str(journal_path),)
+        assert storage_dialog.selected_transaction_ids() == ()
     finally:
         _close_app(app, root)
+    assert app._recovery_dialog is None
 
 
 def test_recovery_record_clearing_confirms_selection_and_refreshes_warnings(
@@ -2024,7 +2096,12 @@ def test_recovery_record_clearing_confirms_selection_and_refreshes_warnings(
         "test_recovery_record_clearing_confirms_selection_and_refreshes_warnings"
     ):
         return
-    from tidyfiles.transactions.transaction_journal import JournalStore, RecoveryClearResult
+    from tidyfiles.transactions.transaction_journal import (
+        JournalStore,
+        RecoveryClearResult,
+        RecoveryStatus,
+    )
+    from tidyfiles.transactions.transaction_record import OperationType
 
     (tmp_path / "local").mkdir()
     journals = JournalStore(app_dir=tmp_path / "app", local_app_data=tmp_path / "local")
@@ -2039,7 +2116,12 @@ def test_recovery_record_clearing_confirms_selection_and_refreshes_warnings(
         )
         for identifier in transaction_ids
     )
-    first = SimpleNamespace(transactions=transactions, storage_issues=())
+    protected_id = uuid4()
+    protected = SimpleNamespace(
+        transaction_id=protected_id, operation=OperationType.REPACK,
+        journal_status=RecoveryStatus.UNRESOLVED, journal_locations=(), entries=(),
+    )
+    first = SimpleNamespace(transactions=(*transactions, protected), storage_issues=())
     empty = SimpleNamespace(transactions=(), storage_issues=())
 
     class Inspector:
@@ -2083,10 +2165,19 @@ def test_recovery_record_clearing_confirms_selection_and_refreshes_warnings(
     try:
         root.update()
         _wait_for(root, lambda: app._recovery_dialog is not None)
-        transactions_list = app._recovery_transaction_list
-        clear_button = app._recovery_clear_button
+        dialog = app._recovery_dialog
+        assert dialog is not None
+        transactions_list = dialog._transaction_list
+        clear_button = dialog._clear_button
+        retry_button = dialog._retry_button
         assert transactions_list is not None and clear_button is not None
+        assert retry_button is not None
         _wait_for(root, transactions_list.winfo_viewable)
+        app._clear_selected_recovery_records(dialog)
+        assert clears == [] and confirmations == []
+        transactions_list.selection_set(0)
+        app._retry_selected_repack_recovery(dialog)
+        assert app._processing_phase == "idle" and app._recovery_dialog is dialog
         transactions_list.selection_set(0, 1)
         transactions_list.event_generate("<<ListboxSelect>>")
         root.update()
@@ -2094,13 +2185,73 @@ def test_recovery_record_clearing_confirms_selection_and_refreshes_warnings(
 
         app._set_processing_phase("rename_preparing", "Preparing")
         assert clear_button.cget("state") == "disabled"
-        app._clear_selected_recovery_records()
+        app._clear_selected_recovery_records(dialog)
         assert clears == [] and confirmations == []
         assert "while processing is active" in warnings[-1][1]
 
         app._set_processing_phase("idle", "Ready")
         assert clear_button.cget("state") == "normal"
-        app._clear_selected_recovery_records()
+        assert retry_button.cget("state") == "disabled"
+        app._retry_selected_repack_recovery(dialog)
+        assert app._processing_phase == "idle" and app._recovery_dialog is dialog
+        transactions_list.selection_set(2)
+        transactions_list.event_generate("<<ListboxSelect>>")
+        root.update()
+        assert dialog.selected_transaction_ids() == (*transaction_ids, protected_id)
+        assert clear_button.cget("state") == "disabled"
+        assert retry_button.cget("state") == "disabled"
+        app._clear_selected_recovery_records(dialog)
+        app._retry_selected_repack_recovery(dialog)
+        assert clears == [] and confirmations == []
+        assert app._processing_phase == "idle" and app._recovery_dialog is dialog
+        transactions_list.selection_clear(0, 1)
+        app._update_recovery_clear_button()
+        assert clear_button.cget("state") == "disabled"
+        assert retry_button.cget("state") == "normal"
+        app._clear_selected_recovery_records(dialog)
+        app._set_processing_phase("rename_preparing", "Preparing")
+        app._retry_selected_repack_recovery(dialog)
+        assert clears == [] and confirmations == []
+        assert app._processing_phase == "rename_preparing" and app._recovery_dialog is dialog
+        app._set_processing_phase("idle", "Ready")
+        transactions_list.selection_clear(2)
+        transactions_list.selection_set(0, 1)
+        transactions_list.event_generate("<<ListboxSelect>>")
+        root.update()
+
+        with monkeypatch.context() as patch:
+            patch.setattr(app_module.messagebox, "askyesno", lambda *_args, **_kwargs: False)
+            clear_button.invoke()
+            assert clears == [] and app._recovery_dialog is dialog
+
+            def confirm_while_work_starts(*_args, **_kwargs):
+                app._set_processing_phase("rename_preparing", "Preparing")
+                return True
+
+            patch.setattr(app_module.messagebox, "askyesno", confirm_while_work_starts)
+            clear_button.invoke()
+            assert clears == [] and app._recovery_dialog is dialog
+            app._set_processing_phase("idle", "Ready")
+
+            def confirm_after_close(*_args, **_kwargs):
+                dialog.close()
+                return True
+
+            patch.setattr(app_module.messagebox, "askyesno", confirm_after_close)
+            stale_clear = clear_button.cget("command")
+            stale_retry = retry_button.cget("command")
+            clear_button.invoke()
+            assert clears == [] and app._recovery_dialog is None
+
+        app._show_recovery_inspection(first)
+        current = app._recovery_dialog
+        assert current is not None and current is not dialog
+        current._transaction_list.selection_set(0, 1)
+        stale_clear()
+        stale_retry()
+        assert clears == [] and confirmations == []
+        assert app._processing_phase == "idle" and app._recovery_dialog is current
+        app._clear_selected_recovery_records(current)
         _wait_for(root, lambda: inspector.calls >= 2 and app._recovery_after is None)
 
         assert clears == [(transaction_ids, True)]

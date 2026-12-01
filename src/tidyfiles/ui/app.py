@@ -158,6 +158,7 @@ from tidyfiles.ui.desktop_utilities import AboutDialog, LogViewer, add_tooltip
 from tidyfiles.ui.format_reference import FORMAT_REFERENCE, TOKEN_GROUPS
 from tidyfiles.ui.probable_dialog import ProbableDuplicatesDialog
 from tidyfiles.ui.profile_dialog import FilenameFormatComboBox, ProfilesDialog
+from tidyfiles.ui.recovery_dialog import RecoveryDialog
 from tidyfiles.ui.result_feedback import classify_trash_result, rename_result_summary
 from tidyfiles.ui.ui_preferences import (
     COLUMN_BY_ID,
@@ -408,11 +409,7 @@ class _MainWindow:
         self._repack_row_status: dict[UUID, str] = {}
         self._recovery_queue: queue.Queue[Any] = queue.Queue(maxsize=1)
         self._recovery_after: str | None = None
-        self._recovery_dialog: ctk.CTkToplevel | None = None
-        self._recovery_transaction_ids: tuple[UUID, ...] = ()
-        self._recovery_transaction_list: tk.Listbox | None = None
-        self._recovery_clear_button: ctk.CTkButton | None = None
-        self._recovery_retry_button: ctk.CTkButton | None = None
+        self._recovery_dialog: RecoveryDialog | None = None
         self._repack_recovery_ids: set[UUID] = set()
         self._geometry_after: str | None = None
         self._appearance_after: str | None = None
@@ -3321,159 +3318,31 @@ class _MainWindow:
         self, inspection: RecoveryInspection | None, error: Exception | None = None
     ) -> None:
         if self._recovery_dialog is not None:
-            try:
-                if self._recovery_dialog.winfo_exists():
-                    self._recovery_dialog.lift()
-                    return
-            except tk.TclError:
-                pass
-        dialog = ctk.CTkToplevel(self.root)
-        self._recovery_dialog = dialog
-        dialog.title("Recovery requires attention")
-        dialog.geometry("800x640")
-        dialog.minsize(620, 420)
-        dialog.transient(self.root)
-        dialog.protocol("WM_DELETE_WINDOW", dialog.destroy)
-        dialog.bind(
-            "<Destroy>",
-            lambda event, window=dialog: self._on_recovery_dialog_destroy(event, window),
-            add="+",
-        )
-        body = ctk.CTkFrame(dialog)
-        body.pack(fill="both", expand=True, padx=12, pady=12)
-        ctk.CTkLabel(
-            body,
-            text=(
-                "TidyFiles found transaction recovery information. No files were restored, "
-                "moved, or deleted. Review the recorded stages and paths below."
-                if error is None
-                else f"Recovery inspection could not complete: {error}"
-            ),
-            anchor="w",
-            justify="left",
-            wraplength=740,
-        ).pack(fill="x", padx=8, pady=(8, 8))
-        ctk.CTkLabel(
-            body,
-            text="Select recovery records (Ctrl or Shift selects multiple):",
-            anchor="w",
-        ).pack(fill="x", padx=8, pady=(0, 4))
-        transaction_frame = ctk.CTkFrame(body, fg_color="transparent")
-        transaction_frame.pack(fill="x", padx=8, pady=(0, 8))
-        self._recovery_transaction_list = tk.Listbox(
-            transaction_frame, height=4, selectmode="extended", exportselection=False
-        )
-        transaction_scrollbar = tk.Scrollbar(
-            transaction_frame, command=self._recovery_transaction_list.yview
-        )
-        self._recovery_transaction_list.configure(
-            yscrollcommand=transaction_scrollbar.set
-        )
-        self._recovery_transaction_list.pack(side="left", fill="both", expand=True)
-        transaction_scrollbar.pack(side="left", fill="y")
-        self._recovery_transaction_ids = tuple(
-            transaction.transaction_id for transaction in inspection.transactions
-        ) if inspection is not None else ()
-        if inspection is not None:
-            for transaction in inspection.transactions:
-                if (transaction.operation is OperationType.REPACK
-                        and transaction.journal_status is RecoveryStatus.UNRESOLVED):
-                    self._repack_recovery_ids.add(transaction.transaction_id)
-                self._recovery_transaction_list.insert(
-                    "end",
-                    f"{transaction.transaction_id} · {transaction.journal_status.value}",
-                )
-        self._recovery_transaction_list.bind(
-            "<<ListboxSelect>>", self._update_recovery_clear_button
-        )
-        details = ctk.CTkTextbox(body, wrap="word")
-        details.pack(fill="both", expand=True, padx=8, pady=(0, 8))
-        lines: list[str] = []
-        paths: list[str] = []
-        if inspection is not None:
-            for issue in inspection.storage_issues:
-                lines.append(f"Recovery storage: {issue.status.value} · {issue.path}")
-                paths.append(str(issue.path))
-                if issue.detail:
-                    lines.append(f"  {issue.detail}")
-            for transaction in inspection.transactions:
-                operation = (
-                    transaction.operation.value
-                    if transaction.operation
-                    else "unknown operation"
-                )
-                lines.append(
-                    f"Transaction {transaction.transaction_id} · "
-                    f"{operation} "
-                    f"· {transaction.journal_status.value}"
-                )
-                for location in transaction.journal_locations:
-                    paths.append(str(location.path))
-                    lines.append(f"  Journal: {location.status.value} · {location.path}")
-                    if location.detail:
-                        lines.append(f"    {location.detail}")
-                for entry in transaction.entries:
-                    lines.append(
-                        f"  {entry.source_path} → {entry.destination_path}"
-                        f" · stage {entry.recorded_stage} · {entry.recorded_outcome.value}"
-                    )
-                    if entry.detail:
-                        lines.append(f"    {entry.detail}")
-                    for observed in entry.paths:
-                        paths.append(observed.path)
-                        lines.append(
-                            f"    {observed.role}: {observed.path} · "
-                            f"{observed.current.occupancy.value}"
-                        )
-                        if observed.current.reason:
-                            lines.append(f"      {observed.current.reason}")
-        details.insert("1.0", "\n".join(lines) or "No transaction details are available.")
-        details.configure(state="disabled")
-        path_frame = ctk.CTkFrame(body, fg_color="transparent")
-        path_frame.pack(fill="x", padx=8, pady=(0, 8))
-        self._recovery_paths = tuple(dict.fromkeys(paths))
-        self._recovery_path_list = tk.Listbox(path_frame, height=6, exportselection=False)
-        scrollbar = tk.Scrollbar(path_frame, command=self._recovery_path_list.yview)
-        self._recovery_path_list.configure(yscrollcommand=scrollbar.set)
-        self._recovery_path_list.pack(side="left", fill="both", expand=True)
-        scrollbar.pack(side="left", fill="y")
-        for path in self._recovery_paths:
-            self._recovery_path_list.insert("end", path)
-        actions = ctk.CTkFrame(body, fg_color="transparent")
-        actions.pack(fill="x", padx=8, pady=(0, 4))
-        self._recovery_clear_button = ctk.CTkButton(
-            actions,
-            text="Clear Recovery Records",
-            command=self._clear_selected_recovery_records,
-            state="disabled",
-        )
-        self._recovery_clear_button.pack(side="left", padx=(0, 8))
-        if self._repack_recovery_ids:
-            self._recovery_retry_button = ctk.CTkButton(
-                actions, text="Retry Repacker recovery", state="disabled",
-                command=self._retry_selected_repack_recovery,
-            )
-            self._recovery_retry_button.pack(side="left", padx=(0, 8))
-        ctk.CTkButton(
-            actions,
-            text="Open selected location in File Explorer",
-            command=self._open_selected_recovery_location,
-        ).pack(side="left")
-        ctk.CTkButton(actions, text="Close", width=90, command=dialog.destroy).pack(
-            side="right"
+            if self._recovery_dialog.activate():
+                return
+            self._recovery_dialog.close()
+        self._repack_recovery_ids = {
+            transaction.transaction_id
+            for transaction in inspection.transactions
+            if transaction.operation is OperationType.REPACK
+            and transaction.journal_status is RecoveryStatus.UNRESOLVED
+        } if inspection is not None else set()
+        self._recovery_dialog = RecoveryDialog(
+            self.root,
+            inspection,
+            error,
+            offer_retry=bool(self._repack_recovery_ids),
+            on_selection_changed=self._update_recovery_clear_button,
+            on_clear=self._clear_selected_recovery_records,
+            on_retry=self._retry_selected_repack_recovery,
+            on_open_location=self._open_selected_recovery_location,
+            on_close=self._on_recovery_dialog_closed,
         )
         self._update_recovery_clear_button()
-        dialog.grab_set()
 
-    def _on_recovery_dialog_destroy(
-        self, event: tk.Event[Any], dialog: ctk.CTkToplevel
-    ) -> None:
-        if event.widget is dialog and self._recovery_dialog is dialog:
+    def _on_recovery_dialog_closed(self, dialog: RecoveryDialog) -> None:
+        if self._recovery_dialog is dialog:
             self._recovery_dialog = None
-            self._recovery_transaction_ids = ()
-            self._recovery_transaction_list = None
-            self._recovery_clear_button = None
-            self._recovery_retry_button = None
             self._repack_recovery_ids.clear()
 
     def _recovery_clear_available(self) -> bool:
@@ -3487,44 +3356,29 @@ class _MainWindow:
             and self.coordinator.current is None
         )
 
-    def _update_recovery_clear_button(self, _event: tk.Event[Any] | None = None) -> None:
-        button = self._recovery_clear_button
-        transaction_list = self._recovery_transaction_list
-        if button is None or transaction_list is None:
+    def _update_recovery_clear_button(self) -> None:
+        dialog = self._recovery_dialog
+        if dialog is None:
             return
         try:
-            selected = self._selected_recovery_ids()
+            selected = dialog.selected_transaction_ids()
             available = self._recovery_clear_available()
             protected = any(identifier in self._repack_recovery_ids for identifier in selected)
-            if button.winfo_exists():
-                button.configure(
-                    state="normal" if selected and available and not protected else "disabled"
-                )
-            retry = self._recovery_retry_button
-            if retry is not None and retry.winfo_exists():
-                retry.configure(
-                    state="normal"
-                    if len(selected) == 1 and protected and available
-                    else "disabled"
-                )
+            dialog.set_action_availability(
+                clear=bool(selected) and available and not protected,
+                retry=len(selected) == 1 and protected and available,
+            )
         except tk.TclError:
             pass
 
-    def _selected_recovery_ids(self) -> tuple[UUID, ...]:
-        selection = self._recovery_transaction_list
-        return () if selection is None else tuple(
-            self._recovery_transaction_ids[index] for index in selection.curselection()
-        )
-
-    def _retry_selected_repack_recovery(self) -> None:
-        selected = self._selected_recovery_ids()
+    def _retry_selected_repack_recovery(self, dialog: RecoveryDialog) -> None:
+        if dialog is not self._recovery_dialog:
+            return
+        selected = dialog.selected_transaction_ids()
         if (len(selected) != 1 or selected[0] not in self._repack_recovery_ids
                 or not self._recovery_clear_available()):
             return
-        dialog = self._recovery_dialog
-        if dialog is not None:
-            dialog.grab_release()
-            dialog.destroy()
+        dialog.close()
         self._processing_auto_clean_enabled = False
         self._set_processing_phase("repack_recovery", "Rechecking Repacker recovery paths…")
         metadata_done = self._pause_media_metadata()
@@ -3540,21 +3394,19 @@ class _MainWindow:
 
         threading.Thread(target=work, name="TidyFiles-repack-recovery", daemon=True).start()
 
-    def _clear_selected_recovery_records(self) -> None:
-        transaction_list = self._recovery_transaction_list
-        if transaction_list is None:
+    def _clear_selected_recovery_records(self, dialog: RecoveryDialog) -> None:
+        if dialog is not self._recovery_dialog:
             return
         if not self._recovery_clear_available():
             messagebox.showwarning(
                 "Clear Recovery Records",
                 "Recovery records cannot be cleared while processing is active.",
-                parent=self._recovery_dialog or self.root,
+                parent=dialog,
             )
             return
-        selected = transaction_list.curselection()
-        if not selected:
+        transaction_ids = dialog.selected_transaction_ids()
+        if not transaction_ids:
             return
-        transaction_ids = tuple(self._recovery_transaction_ids[index] for index in selected)
         if any(identifier in self._repack_recovery_ids for identifier in transaction_ids):
             return
         count = len(transaction_ids)
@@ -3563,10 +3415,10 @@ class _MainWindow:
             f"Clear {count} selected recovery record(s)?\n\n"
             "This removes recovery information only. It does not move, restore, "
             "or delete any affected files. This action cannot be undone.",
-            parent=self._recovery_dialog or self.root,
+            parent=dialog,
         ):
             return
-        if not self._recovery_clear_available():
+        if dialog is not self._recovery_dialog or not self._recovery_clear_available():
             return
         try:
             result = self.journals.clear_recovery_records(
@@ -3579,13 +3431,7 @@ class _MainWindow:
             failures = result.failures
             cleared_ids = result.cleared_ids
 
-        dialog = self._recovery_dialog
-        if dialog is not None:
-            try:
-                dialog.grab_release()
-                dialog.destroy()
-            except tk.TclError:
-                pass
+        dialog.close()
         self._start_recovery_inspection()
 
         if failures:
@@ -3609,11 +3455,9 @@ class _MainWindow:
                 parent=self.root,
             )
 
-    def _open_selected_recovery_location(self) -> None:
-        selection = self._recovery_path_list.curselection()
-        if not selection:
+    def _open_selected_recovery_location(self, dialog: RecoveryDialog, path: str) -> None:
+        if dialog is not self._recovery_dialog:
             return
-        path = self._recovery_paths[selection[0]]
         target = Path(path)
         if not target.exists() and target.parent.exists():
             target = target.parent
@@ -3623,7 +3467,7 @@ class _MainWindow:
             messagebox.showerror(
                 "Could not open File Explorer",
                 str(error),
-                parent=self._recovery_dialog or self.root,
+                parent=dialog,
             )
 
     def open_preview_details(self, entry_id: UUID | None = None) -> None:
