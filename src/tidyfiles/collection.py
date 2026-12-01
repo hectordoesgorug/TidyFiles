@@ -233,6 +233,10 @@ class WorkingCollection:
         return bool(self._excluded_corruption)
 
     @property
+    def has_duplicates(self) -> bool:
+        return bool(self._excluded_duplicates)
+
+    @property
     def revision(self) -> int:
         return self._revision
 

@@ -5,12 +5,11 @@ from __future__ import annotations
 import ctypes
 import os
 import sys
-from pathlib import Path
 
 from tidyfiles.config import load_config
 from tidyfiles.instance import SingleInstanceGuard
 from tidyfiles.logging_setup import configure_logging
-from tidyfiles.storage import resolve_storage_location
+from tidyfiles.storage import StorageLocation, resolve_storage_location
 
 
 def _show_startup_error(message: str) -> None:
@@ -26,10 +25,10 @@ def _show_startup_error(message: str) -> None:
         pass
 
 
-def _launch_gui(config: dict[str, object], config_path: Path) -> None:
+def _launch_gui(config: dict[str, object], location: StorageLocation) -> None:
     from tidyfiles.app import create_main_window
 
-    create_main_window(config, config_path).mainloop()
+    create_main_window(config, location.config_path, storage=location).mainloop()
 
 
 def main() -> int:
@@ -46,7 +45,7 @@ def main() -> int:
             logger = configure_logging(location.log_path)
             config = load_config(location.config_path)
             logger.info("Starting TidyFiles using storage at %s", location.directory)
-            _launch_gui(config, location.config_path)
+            _launch_gui(config, location)
     except Exception as exc:
         if logger is not None:
             logger.exception("TidyFiles startup failed")

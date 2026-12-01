@@ -2,13 +2,13 @@
 
 ## Current status
 
-M0 through M4 are complete. The desktop application starts with an empty
+M0 through M5 are complete. The desktop application starts with an empty
 collection and supports progressive import, sorting, read-only filename
 previews, journaled Bulk Rename, and managed Trash. Exact and perceptual
 duplicate analysis and optional integrity verification integrate with import.
 The Repacker supports standalone and combined photo, video, and audio
 processing with verified installation and recovery. Manual Repacker
-acceptance testing remains pending. [Filename engine audit](FILENAME_ENGINE_COVERAGE.md)
+acceptance passed on December 1, 2026. [Filename engine audit](FILENAME_ENGINE_COVERAGE.md)
 
 | Milestone | Status | Scope |
 | --- | --- | --- |
@@ -41,15 +41,16 @@ acceptance testing remains pending. [Filename engine audit](FILENAME_ENGINE_COVE
 | M4-E1 | Implemented | Persistent Files Excluded review with independent Purge and Deduplicate transfers. |
 | M4-F | Implemented | Audio integrity verification, file-type sorting, and test type narrowing. |
 | M4-F1 | Implemented | Confirmed Pre-verify corruption appears in Files Excluded and the log. |
-| M5 | In progress | Media repacking and external-tool integration. |
+| M5 | Complete | Media repacking and portable media tools. Manual acceptance passed. |
 | M5-A | Implemented | Schema-v1 Repacker preferences, format eligibility, and per-file extension selection. |
 | M5-B | Implemented | Pillow photo conversion to application-owned temporary outputs. |
 | M5-C | Implemented | Portable FFmpeg and FFprobe video and audio conversion to reserved temporary outputs. |
 | M5-D | Implemented | Standalone Repacker batch execution, mandatory output verification, guarded installation and retirement, and recovery. |
 | M5-E | Implemented | Standalone Repacker settings, filtering, previews, destination review, background execution, collection refresh, and recovery retry. |
 | M5-F | Implemented | Combined Bulk Rename preview, final destination review, verified repacking and renaming under one journal, final-path Post-verify, and Auto-clean. |
-| M5-G | Manual acceptance testing pending | Repacker integration audit, regression verification, and disposable test fixtures. |
-| M6 | Planned | Complete GUI workflows, settings, profiles, shortcuts, themes, and persistent layout. |
+| M5-G | Complete | Repacker integration audit, regression verification, and disposable test fixtures. |
+| M6 | In progress | Complete desktop workflows. |
+| M6-A | Implemented | Shared controls, mode-aware Settings, tooltips, and application log management. Manual acceptance pending. |
 | M6.1 | Planned | Targeted maintainability review after M6 and before M7. Use implemented features and their dependencies to determine which changes are justified. |
 | M6.2 | Planned | Final documentation and repository audit after M6.1 and before M7. Required before the first stable v1.0.0 release. |
 | M7 | Planned | End-to-end integration, packaging, release readiness, and coverage closure. |
@@ -1332,7 +1333,7 @@ follow collection outcomes at the final paths.
 
 The destination policy remains same-volume per import root. FFmpeg keeps its
 automatic stream selection and can omit secondary streams. Photo encoders can
-omit metadata or additional frames. Manual acceptance testing remains pending.
+omit metadata or additional frames. Manual acceptance was pending at this checkpoint.
 
 Local Windows verification on Python 3.13.17 passed all 989 tests in the full
 suite, 375 focused tests including scripted Tk workflows, and all 29 opt-in
@@ -1385,9 +1386,29 @@ and eligible physical Auto-clean. Ruff, compileall, pip check, and Git
 whitespace checks passed.
 
 The audit added disposable fixtures, automated coverage, and a manual testing
-guide. Live Windows inspection and Pylance Basic were unavailable because
-the Windows inspection connection failed. Manual acceptance testing remains
-pending. [Repacker testing guide](REPACKER_TESTING.md)
+guide. Live Windows inspection and Pylance Basic were unavailable during the
+audit. The December 1, 2026 manual Repacker acceptance result was reported as
+passing. The separate Pylance Basic result remains unverified.
+[Repacker testing guide](REPACKER_TESTING.md)
+
+## M6-A — Shared desktop controls and Settings
+
+The three tabs keep one set of controls and one working collection. Process
+dispatches Bulk Rename or Repacker, and Deduplicate has a dedicated control
+in Bulk Rename and Duplicate Finder. Settings shows effective mode values
+without persisting mode changes. An import keeps its duplicate and pre-verify
+settings from when it started. Filename profiles and Counter remain deferred.
+
+Settings shows the resolved storage paths. The log viewer reads the current
+log and available archives. Confirmed clearing uses the logging handler's
+write lock to clear the active log and its recognized archives. Partial failures
+are reported per file. [Desktop acceptance checklist](DEVELOPMENT.md#shared-controls-settings-and-logs)
+
+On December 2, 2026, local Windows verification on Python 3.13.17 passed
+997 tests in the full suite, 15 focused desktop, logging, and startup tests,
+102 focused filename tests, and 30 opt-in real-media tests. Ruff, compileall,
+pip check, and Git whitespace checks passed. Live Pylance Basic diagnostics
+were unavailable. Manual desktop acceptance remains pending.
 
 ## M6.1 — Targeted maintainability review
 

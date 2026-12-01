@@ -47,7 +47,8 @@ not implemented.
 | `src/tidyfiles/storage.py` | Writable application-directory selection and `%LOCALAPPDATA%\TidyFiles` fallback for ordinary application data. |
 | `src/tidyfiles/config.py` | Schema-v1 defaults, validation, loading, and atomic saving, including independent, default-off Auto-clean and Auto-Clear Trash settings. Invalid sort values use defaults without rewriting the file during load; other invalid configuration remains an error. |
 | `src/tidyfiles/logging_setup.py` | Rotating log setup with a 5 MB active file, three backups, and a no-op fallback when file logging cannot be opened. |
-| `src/tidyfiles/app.py` | CustomTkinter main window, three mode panels, one shared collection-backed Treeview, collection controls, debounced filename previews and diagnostics, column customization, appearance, and window geometry preferences. |
+| `src/tidyfiles/desktop_utilities.py` | Delayed desktop tooltips and the read-only application log viewer. |
+| `src/tidyfiles/app.py` | CustomTkinter main window, shared controls and collection-backed Treeview, mode-aware Settings, debounced filename previews and diagnostics, column customization, appearance, and window geometry preferences. |
 | `src/tidyfiles/import_controller.py` | One active discovery session, Tk-thread result consumption, bounded incremental rendering, asynchronous final-order preparation, cancellation rollback, and shutdown coordination. |
 | `src/tidyfiles/ui_preferences.py` | Per-mode Treeview column defaults and safe preference recovery, plus window-geometry parsing and virtual-screen clamping. |
 | `src/tidyfiles/collection.py` | GUI-independent working collection with one authoritative ordered ID sequence, indexed membership, import lifecycle, management operations, ordering mode, and immutable snapshots. |
@@ -195,10 +196,11 @@ evaluation uses them verbatim.
 
 ## Main window and shared collection
 
-M2-E1 creates one `WorkingCollection` at application startup using the saved
+The main window creates one `WorkingCollection` at application startup using the saved
 sort criterion and direction. It always opens on Bulk Rename with an empty
-collection. All three tabs use the same collection and one Treeview; switching
-modes changes only the mode panel and the Treeview's predefined display columns.
+collection. All three tabs share the same controls and Treeview. Switching
+modes updates control availability and the Treeview's columns and displayed
+entries. It preserves the current expression and saved preferences.
 Rows use the stable collection entry ID as the Treeview item ID. The shared
 collection is available through `root.application.collection` (also exposed as
 `root.working_collection`), and `root.application.refresh_collection()` renders
@@ -214,8 +216,18 @@ outside the viewport. Widths save on divider release and before a mode switch.
 Column customization uses one dialog: reopening raises the existing window,
 switching modes closes it, and application shutdown disposes of it.
 Window geometry is clamped to Tk's current virtual-screen bounds and rechecked
-after window configuration changes. Manual monitor/DPI acceptance remains
-tracked for M2-E5.
+after window configuration changes. The Settings window follows the current
+mode. Settings and the main window show the same Single Folder and Auto-clean
+values when available. Single Folder is session-only. Import settings and
+Deduplicate eligibility are captured when discovery starts and stay in effect
+through its review.
+
+Startup supplies the resolved portable or fallback storage location to the
+desktop. The log viewer reads up to 5 MiB from the selected application log.
+Confirmed clearing truncates the verified active stream under the handler's
+write lock and removes only recognized archives through identity-checked
+Windows deletion. It reports individual failures and leaves the same handler
+available for later writes and rotation.
 
 ## Collection controls and change notifications
 

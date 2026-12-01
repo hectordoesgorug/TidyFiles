@@ -6,8 +6,10 @@ bulk renaming, duplicate review, and media repacking.
 ## Development status
 
 The project is in early development. The application provides a single-instance
-guard, configuration and logging foundations, and a GUI with Bulk Rename,
-Duplicate Finder, and Repacker tabs sharing one collection table. Add Files and
+guard, configuration and logging foundations, and Bulk Rename, Duplicate
+Finder, and Repacker tabs sharing one set of controls and one collection table.
+Each tab enables the controls for its mode and keeps the unsaved filename
+format and preferences available for later use. Add Files and
 recursive Add Folder import selected paths progressively using read-only
 filesystem metadata; incomplete scans keep their warnings, and cancellation
 restores the collection state from before that import. Column visibility and
@@ -37,14 +39,18 @@ or name. Processing entries also support movement and removal. Common
 executable and script filename extensions are disabled in Open File. Other
 files open through their Windows association on explicit request.
 
-With **Duplicate Checker** enabled in Settings, Add Files and Add Folder
-analyze the cumulative processing collection in the background. The first
+Add Files and Add Folder use the settings effective when the import starts.
+Duplicate Finder always checks for exact duplicates. Bulk Rename does so
+when **Duplicate Checker** is enabled, and Repacker imports skip duplicate
+analysis. Duplicate checking analyzes the cumulative processing collection
+in the background. The first
 verified copy in collection order stays in processing. **Files Excluded**
 reports the redundant copies and the number of files remaining for processing.
 Choose **OK** to keep those copies on disk or **Deduplicate** to authorize a
 managed Trash transfer. Progress and results
 appear in the main window's status area. The **Duplicate Finder** tab lists
-excluded copies with their original filenames for later review and Deduplicate. Use
+excluded copies with their original filenames for later review. Use
+**Deduplicate** in Bulk Rename or Duplicate Finder to transfer pending exact copies. Use
 **Clear All** to clear the session's collection and exclusions.
 
 **Pre-verify** and **Post-verify** in Settings are independent and default off.
@@ -150,7 +156,7 @@ Settings save as you change them. [Supported input extensions](docs/ARCHITECTURE
 The **Repacker** tab shows eligible files from the shared collection, in the
 current collection order. It previews the original stem with the target
 extension. For example, `Photo.png` becomes `Photo.jpg`. Equivalent extensions
-such as `.jpeg` for JPEG stay out of this view. Click **Repack** to check and
+such as `.jpeg` for JPEG stay out of this view. Click **Process** to check and
 process the displayed plan. A changed plan or a collision-only subset requires
 review. Video and audio need the portable tools for conversion and mandatory
 verification. Photos can be repacked without the portable tools.
@@ -161,6 +167,19 @@ Failed and unresolved files remain listed. **Post-verify**, when enabled,
 checks installed outputs before Auto-clean. Filesystem Auto-clean still requires
 a complete successful batch. FFmpeg can omit secondary streams, and photo
 conversions can omit metadata or additional frames.
+
+## Settings and application logs
+
+Settings follows the active tab. Unavailable switches show their effective
+state, and saved values return when their controls become applicable again.
+Single Folder is session-only. Auto-clean, conversion, verification, and
+duplicate analysis preferences use the existing configuration.
+
+**Application Storage and Logs** shows the resolved configuration and log
+paths and identifies portable or Local AppData storage. **View Logs** opens
+the active log and available archives in a read-only window. **Clear Logs**
+asks for confirmation before clearing those logs, reports any errors, and
+leaves logging available for subsequent messages.
 
 ## Optional media tools
 

@@ -1,7 +1,8 @@
 # Repacker Integration and Manual Testing
 
 Record each check as passed, failed, or unavailable. Use only the generated
-folders below. Manual acceptance testing remains pending.
+folders below. Manual acceptance passed on December 1, 2026. Pylance Basic
+diagnostics require a separate check.
 
 ## Prepare and reset the fixtures
 
@@ -79,13 +80,14 @@ conversion checks, then enable them in the specified scenarios.
    Enable Photo, Video, and Audio. Repacker shows the convertible rows from
    the inventory. Their previews preserve each stem. Change Photo to TIFF
    and confirm both TIF spellings disappear and JPEG becomes eligible.
-   Restore JPEG. Clear the rename expression and confirm Repack stays ready.
-3. **Independent categories.** On fresh inputs, enable only Photo and Repack
-   `media/photos`, then only Video and Repack `media/video`, then only Audio
-   and Repack `media/audio`. Compare the outputs and unchanged entries to the
+   Restore JPEG. Clear the expression in Bulk Rename, then return to Repacker
+   and confirm Process is still ready.
+3. **Independent categories.** On fresh inputs, enable only Photo and process
+   `media/photos`, then only Video and process `media/video`, then only Audio
+   and process `media/audio`. Compare the outputs and unchanged entries to the
    inventory. In the Photo run, open `Holiday.jpg` and check the white corners.
-4. **Mixed standalone Repacker.** Enable all categories and Repack `media`.
-   Watch the category progress and final results. Repack starts from an
+4. **Mixed standalone Repacker.** Enable all categories and process `media`.
+   Watch the category progress and final results. Process starts from an
    unchanged, conflict-free plan. All eligible outputs install beside their
    sources, and completed conversions refresh the shared collection.
 5. **Combined Rename + Repack.** Enable the three defaults, import fresh
@@ -120,8 +122,7 @@ conversion checks, then enable them in the specified scenarios.
 11. **Shared modes and ordering.** Switch between Bulk Rename, Repacker, and
     Duplicate Finder before and after processing. Sort and manually reorder
     rows, check the previews, and remove a disposable row from the list.
-    Check that the file remains on disk. Counter remains the existing
-    optional switch with its algorithm deferred.
+    Check that the file remains on disk. Counter is visible and disabled.
 12. **Missing tools and import.** Close the test app and use
     `Start-M5Acceptance (New-M5AcceptanceApp -WithoutMediaTools)`.
     Enable the three defaults and

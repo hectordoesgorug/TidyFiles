@@ -332,7 +332,7 @@ def test_background_repack_updates_collection_and_verifies_before_cleanup(
     (entry,) = app.collection.snapshot().entries
     app.settings["post_verify"] = True
     if auto_clean:
-        app.repack_auto_clean_switch.select()
+        app.auto_clean_switch.select()
         app._on_auto_clean_changed()
     calls = []
     verify = app._integrity_verifier.verify

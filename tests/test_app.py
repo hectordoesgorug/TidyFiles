@@ -703,7 +703,8 @@ def test_exact_duplicate_workflow(tmp_path, monkeypatch, caplog, choice):
             status = "Trash failed" if choice == "failed" else "Duplicate"
             assert app.tree.set(entry_id, "status") == status
         if choice == "finder_deduplicate" or partial:
-            app.process_button.invoke()
+            assert app.process_button.cget("state") == "disabled"
+            app.controls["deduplicate"].invoke()
             finish_deduplicate()
             expected_remaining = 1 if partial else 0
             assert f"Moved 1 duplicate(s) to Trash. {expected_remaining} remain excluded." in (

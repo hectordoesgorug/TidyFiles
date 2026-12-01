@@ -68,6 +68,50 @@ outside processing and is reported when Purge runs. Exercise
 Post-verify with Auto-clean and check the completion summary and resulting
 files after a verification issue.
 
+## Shared controls, Settings, and logs
+
+Manual desktop acceptance is pending. Use disposable inputs and the
+[isolated app copy](REPACKER_TESTING.md#prepare-and-reset-the-fixtures) for
+all filesystem changes. With that copy closed, seed distinct test text in
+`tidyfiles.log` and `tidyfiles.log.1` inside the copy to exercise archive selection.
+
+1. Check that the same controls and mode-specific columns are visible in all
+   three modes, including at the minimum main-window size.
+2. Check the unavailable format controls in Duplicate Finder and Repacker,
+   unavailable Process in Duplicate Finder, and unavailable Deduplicate in
+   Repacker. Check the readiness of Remove, Clear All, Purge, and Process
+   with and without eligible rows.
+3. Enter an unsaved filename expression, visit both other modes, and verify it
+   is restored in Bulk Rename.
+4. Enable verification and Photo in Bulk Rename. Confirm those switches are
+   off in Duplicate Finder and restored in Bulk Rename and Repacker. Confirm
+   Duplicate Checker is forced on in Duplicate Finder and off in Repacker.
+5. Verify Settings follows the active tab and includes Processing, Repacker,
+   Trash, Appearance, Media Tools, and Application Storage and Logs.
+6. Resize Settings, scroll to the end, and verify Done remains accessible.
+7. Toggle Single Folder and Auto-clean from both windows and confirm the
+   values agree. Reopen Settings and confirm the values are retained.
+8. Change System, Light, and Dark and inspect the main window, Settings, and
+   the log viewer.
+9. Hover over normal, disabled, and deferred controls. Verify the tooltip
+   delay, the explanation, and dismissal on pointer exit and window close.
+10. Open View Logs, check both scrollbars, select the active and archived
+    logs, and exercise Refresh and Open Log Folder.
+11. Cancel Clear Logs and verify the isolated log contents are unchanged.
+12. Confirm Clear Logs in the isolated copy. Check its report and verify the
+    open viewer refreshes and the archive disappears.
+13. Perform another operation in the isolated app and verify logging
+    continues in the active log.
+14. Run an ordinary Bulk Rename batch and verify the final paths.
+15. In Duplicate Finder, import identical disposable files and verify
+    deterministic keeper selection, Deduplicate, and managed Trash.
+16. Run standalone Repacker with verification enabled and confirm that only
+    eligible outputs are converted at their reviewed paths.
+17. Run combined Rename + Repack and compare installed paths with the preview.
+18. Switch modes during discovery and confirm the collection and original
+    analysis options are preserved. Check that a modifying operation locks the
+    other relevant actions until it finishes.
+
 ## Local checks
 
 ```powershell
