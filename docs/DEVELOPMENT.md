@@ -145,6 +145,37 @@ files for processing. [Isolated app setup](REPACKER_TESTING.md#prepare-and-reset
 18. Process an ordinary rename and a combined Rename + Repack using disposable
     fixtures. Compare installed paths with the reviewed destinations.
 
+## Keyboard shortcuts and About acceptance
+
+Manual acceptance for the shared desktop controls, filename profiles, keyboard
+shortcuts, and About is deferred to the consolidated M6-E desktop review.
+Use disposable files and folders for scan, removal, and processing checks.
+
+1. Press Ctrl+O and verify the Add Files dialog opens once.
+2. Press Ctrl+Shift+O and verify the Add Folder dialog opens once.
+3. Focus the file table and press Ctrl+A to select all displayed rows.
+4. Press Ctrl+A in Rename Format, a profile name field, and the log viewer.
+   Verify selection stays within the focused text control.
+5. Focus the table and press Delete. Verify selected entries leave the list
+   and their files stay on disk.
+6. Press Delete in an editable text field and verify ordinary text deletion.
+7. Press Ctrl+L and verify Settings opens.
+8. Start a folder scan and press Esc. Check rollback and preservation of
+   earlier imports.
+9. During an active modifying operation, press Esc and check that it continues.
+10. Switch modes and start blocking operations. Verify shortcuts follow the
+    availability of their controls.
+11. Check that shortcuts leave the underlying window inactive while a modal
+    dialog has input. Check its own Esc behavior where applicable.
+12. Hover over Add Files, Add Folder, Remove, Settings, and scan Cancel.
+    Check the shortcut labels.
+13. Open About and verify the name, development version, tagline, description,
+    and supported platform.
+14. Click the repository link and verify the default browser opens it.
+15. Check About under System, Light, and Dark at the supported display scales.
+16. Open About twice. Close it with Close and with the window control, and
+    verify it can be reopened without duplicate or orphaned windows.
+
 ## Local checks
 
 ```powershell
@@ -174,6 +205,8 @@ The following cases still require a mapped window:
 - `test_desktop_controls.py` maps the shared-controls test for on-screen layout
   at minimum width and the tooltip and log-viewer test for Tk hover events
   and tooltip visibility.
+- `test_desktop_shortcuts.py` maps the keyboard and scan-cancellation cases
+  for native focus, key event delivery, and modal grabs.
 - `collection_controls_worker.py` maps the two movement and drag tests, the
   busy-controls and keyboard/context-menu tests, the native column-resizing
   test, and the Columns dialog test. These use real Treeview row or header

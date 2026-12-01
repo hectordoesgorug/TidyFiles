@@ -50,8 +50,9 @@ acceptance passed on December 1, 2026. [Filename engine audit](FILENAME_ENGINE_C
 | M5-F | Implemented | Combined Bulk Rename preview, final destination review, verified repacking and renaming under one journal, final-path Post-verify, and Auto-clean. |
 | M5-G | Complete | Repacker integration audit, regression verification, and disposable test fixtures. |
 | M6 | In progress | Complete desktop workflows. |
-| M6-A | Implemented | Shared controls, mode-aware Settings, tooltips, and application log management. Manual acceptance pending. |
-| M6-B | Implemented | Filename profile management, atomic persistence, and Bulk Rename dropdown integration. Manual acceptance pending. |
+| M6-A | Implemented | Shared controls, mode-aware Settings, tooltips, and application log management. Manual acceptance deferred to M6-E. |
+| M6-B | Implemented | Filename profile management, atomic persistence, and Bulk Rename dropdown integration. Manual acceptance deferred to M6-E. |
+| M6-C | Implemented | Keyboard shortcuts and About. Manual acceptance deferred to M6-E. |
 | M6.1 | Planned | Targeted maintainability review after M6 and before M7. Use implemented features and their dependencies to determine which changes are justified. |
 | M6.2 | Planned | Final documentation and repository audit after M6.1 and before M7. Required before the first stable v1.0.0 release. |
 | M7 | Planned | End-to-end integration, packaging, release readiness, and coverage closure. |
@@ -1432,6 +1433,20 @@ filename, and Repacker GUI run passed 197 tests. A focused rerun after the
 operation-lock correction passed 20 tests. All 30 opt-in real-media tests,
 Ruff, compileall, pip check, and Git whitespace checks passed. Live Pylance
 Basic diagnostics were unavailable.
+
+## M6-C — Keyboard shortcuts and About
+
+The main window routes Add Files, Add Folder, Settings, and scan cancellation
+shortcuts through their existing controls. Table selection and removal use
+table-scoped bindings. Text controls retain native editing, and modal grabs
+and operation locks retain precedence. About displays the authoritative
+development version and opens the repository through the default browser
+when requested. [Desktop acceptance checklist](DEVELOPMENT.md#keyboard-shortcuts-and-about-acceptance)
+
+On December 2, 2026, local Windows verification on Python 3.13.17 passed
+1,019 tests in the full suite and eight focused desktop tests. Ruff,
+compileall, pip check, and Git whitespace checks passed. Live Pylance Basic
+diagnostics were unavailable. Manual acceptance remains deferred to M6-E.
 
 ## M6.1 — Targeted maintainability review
 

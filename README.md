@@ -34,9 +34,8 @@ sources using recoverable transactions. **Bulk Rename** also converts eligible
 files when their Repacker categories are enabled.
 The application is not production-ready.
 
-Use Ctrl+A in the table to select all rows and Delete to remove selected
-processing entries from the list. Right-click a row to open or copy its path
-or name. Processing entries also support movement and removal. Common
+Right-click a row to open or copy its path or name. Processing entries also
+support movement and removal. Common
 executable and script filename extensions are disabled in Open File. Other
 files open through their Windows association on explicit request.
 
@@ -124,6 +123,21 @@ default-off settings. Filesystem Auto-clean runs only after complete processing 
 explicit Add Folder roots; Auto-Clear Trash runs only after normal exit and
 warns only if it encounters errors or leaves content behind.
 
+## Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+O | Add Files |
+| Ctrl+Shift+O | Add Folder |
+| Ctrl+A | Select all rows when the file table has focus |
+| Delete | Remove selected entries when the file table has focus and removal is available |
+| Ctrl+L | Open Settings |
+| Esc | Cancel an active scan when cancellation is available |
+
+Text inputs keep their normal selection and deletion behavior. The shortcuts
+follow the same availability rules as the controls. Esc uses the existing
+cooperative scan cancellation and rollback.
+
 ## Filename profiles
 
 In **Bulk Rename**, open **Profiles** to save the current filename expression,
@@ -201,6 +215,9 @@ paths and identifies portable or Local AppData storage. **View Logs** opens
 the active log and available archives in a read-only window. **Clear Logs**
 asks for confirmation before clearing those logs, reports any errors, and
 leaves logging available for subsequent messages.
+
+**About**, beside Settings, shows the current development version, supported
+platform, and a link that opens the GitHub repository in the default browser.
 
 ## Optional media tools
 

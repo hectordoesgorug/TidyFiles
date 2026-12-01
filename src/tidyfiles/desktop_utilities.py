@@ -1,16 +1,20 @@
-"""Tooltips and the read-only application log window."""
+"""Tooltips and application information windows."""
 
 from __future__ import annotations
 
 import os
 import tkinter as tk
+import webbrowser
 from collections.abc import Callable
 from pathlib import Path
 from tkinter import messagebox
 
 import customtkinter as ctk
 
+from tidyfiles import __version__
 from tidyfiles.logging_setup import application_log_paths, read_application_log
+
+_REPOSITORY_URL = "https://github.com/hectordoesgorug/TidyFiles"
 
 
 def add_tooltip(
@@ -64,6 +68,57 @@ def add_tooltip(
     widget.bind("<ButtonPress-1>", hide, add="+")
     tk.Misc.bind(widget, "<Unmap>", hide, add="+")
     tk.Misc.bind(widget, "<Destroy>", hide, add="+")
+
+
+class AboutDialog(ctk.CTkToplevel):
+    def __init__(self, parent: ctk.CTk) -> None:
+        super().__init__(parent)
+        self.title("About TidyFiles")
+        self.transient(parent)
+        self.resizable(False, False)
+        self.protocol("WM_DELETE_WINDOW", self.destroy)
+
+        content = ctk.CTkFrame(self, fg_color="transparent")
+        content.pack(fill="both", expand=True, padx=18, pady=16)
+        ctk.CTkLabel(
+            content, text="TidyFiles", font=ctk.CTkFont(size=22, weight="bold"),
+        ).pack(anchor="w")
+        ctk.CTkLabel(content, text=f"Version {__version__} · In development").pack(anchor="w")
+        ctk.CTkLabel(
+            content, text="Simple bulk file renamer and duplicate remover.",
+            wraplength=405, justify="left", anchor="w",
+        ).pack(fill="x", pady=(9, 2))
+        ctk.CTkLabel(
+            content, text=(
+                "Rename files in bulk, detect duplicate files, and convert photo, video, "
+                "and audio formats."
+            ),
+            wraplength=405, justify="left", anchor="w",
+        ).pack(fill="x", pady=(0, 4))
+        ctk.CTkLabel(content, text="Supported platform: Windows 11 x64").pack(anchor="w")
+        repository = ctk.CTkButton(content, text=_REPOSITORY_URL, command=self._open_repository)
+        repository.pack(anchor="w", pady=(10, 4))
+        add_tooltip(repository, "Open the TidyFiles repository in your default browser.")
+        ctk.CTkButton(content, text="Close", width=78, command=self.destroy).pack(anchor="e")
+
+        self.update_idletasks()
+        width, height = self.winfo_reqwidth(), self.winfo_reqheight()
+        left, top = parent.winfo_vrootx(), parent.winfo_vrooty()
+        right = left + parent.winfo_vrootwidth()
+        bottom = top + parent.winfo_vrootheight()
+        x = parent.winfo_rootx() + (parent.winfo_width() - width) // 2
+        y = parent.winfo_rooty() + (parent.winfo_height() - height) // 2
+        self.geometry(f"+{max(left, min(x, right - width))}+{max(top, min(y, bottom - height))}")
+
+    def _open_repository(self) -> None:
+        try:
+            if webbrowser.open(_REPOSITORY_URL):
+                return
+        except (OSError, webbrowser.Error):
+            pass
+        messagebox.showerror(
+            "Could not open GitHub", "The browser could not be opened.", parent=self,
+        )
 
 
 class LogViewer(ctk.CTkToplevel):

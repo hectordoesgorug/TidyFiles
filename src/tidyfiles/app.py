@@ -63,7 +63,7 @@ from tidyfiles.config import (
     set_sorting_preferences,
     validate_profile_name,
 )
-from tidyfiles.desktop_utilities import LogViewer, add_tooltip
+from tidyfiles.desktop_utilities import AboutDialog, LogViewer, add_tooltip
 from tidyfiles.destination_observation import PathObservation, WindowsPathObserver
 from tidyfiles.destination_planning import (
     DestinationOptions,
@@ -168,6 +168,7 @@ from tidyfiles.verification import IntegrityVerifier, VerificationResult, Verifi
 
 _DEFAULT_MODE = MODES[0]
 _LOG = logging.getLogger(__name__)
+_SHIFT_MASK = 0x0001
 _MODE_RESTRICTIONS = {
     "Bulk Rename": frozenset(),
     "Duplicate Finder": frozenset({"rename", "process", "verify", "single_folder",
@@ -335,6 +336,7 @@ class _MainWindow:
         self.config_path = Path(config_path) if config_path is not None else None
         self.storage = storage
         self._log_viewer: LogViewer | None = None
+        self._about_dialog: AboutDialog | None = None
         self._single_folder = False
         self._processing_switches: dict[str, ctk.CTkSwitch] = {}
         self.appearance_mode = get_appearance_mode(self.config)
@@ -520,6 +522,8 @@ class _MainWindow:
         self._update_control_states()
         self._update_import_warnings()
         self.root.protocol("WM_DELETE_WINDOW", self.close)
+        for sequence in ("<Control-o>", "<Control-O>", "<Control-l>", "<Control-L>", "<Escape>"):
+            self.root.bind(sequence, self._on_main_shortcut)
         self.root.bind("<Configure>", self._schedule_geometry_check, add="+")
         self._schedule_system_appearance_check()
         self._start_recovery_inspection()
@@ -561,7 +565,8 @@ class _MainWindow:
             header, text="Settings", width=95, command=self.open_settings
         )
         self.settings_button.grid(row=0, column=4, sticky="e")
-        add_tooltip(self.settings_button, "Open settings for the active mode.")
+        self.about_button = ctk.CTkButton(header, text="About", width=75, command=self.open_about)
+        self.about_button.grid(row=0, column=5, padx=(6, 0), sticky="e")
 
         mode_controls = ctk.CTkFrame(self.root, fg_color="transparent")
         mode_controls.grid(row=1, column=0, padx=16, pady=(0, 7), sticky="ew")
@@ -899,8 +904,8 @@ class _MainWindow:
 
     def _add_main_tooltips(self) -> None:
         for key, description in {
-            "add_files": "Add individual files to the working collection.",
-            "add_folder": "Recursively add files from a folder and its subfolders.",
+            "add_files": "Add Files (Ctrl+O). Add individual files to the working collection.",
+            "add_folder": "Add Folder (Ctrl+Shift+O). Add files from a folder and its subfolders.",
             "clear_all": "Empty the working collection without modifying files on disk.",
             "purge": "Authorize moving positively identified corrupted files to managed Trash.",
         }.items():
@@ -908,7 +913,8 @@ class _MainWindow:
         for widget, description, feature in (
             (self.controls["deduplicate"], "Move confirmed redundant copies to managed Trash.",
              "duplicates"),
-            (self.controls["remove"], "Remove selected entries without deleting files.", "order"),
+            (self.controls["remove"], "Remove (Delete). Remove entries without deleting files. "
+             "Ctrl+A selects all table rows.", "order"),
             (self.format_field, "Enter or select a filename format.", "rename"),
             (self.insert_token_button, "Insert a filename token at the current cursor position.",
              "rename"),
@@ -927,6 +933,12 @@ class _MainWindow:
         add_tooltip(self.columns_button, "Customize the visible file table columns.")
         self._add_mode_tooltip(self.sort_dropdown, "Choose the collection sort criterion.", "order")
         self._add_mode_tooltip(self.sort_direction_button, "Toggle the sort direction.", "order")
+        add_tooltip(self.settings_button, "Settings (Ctrl+L). Open settings for the active mode.")
+        add_tooltip(self.about_button, "View the application version and repository link.")
+        add_tooltip(self.cancel_button, lambda: (
+            "Cancel Scan (Esc). Restore the collection to its state before this import."
+            if self._import_is_busy() else "Cancel the current operation when permitted."
+        ))
 
     def _add_mode_tooltip(self, widget: ctk.CTkBaseClass, text: str, feature: str) -> None:
         add_tooltip(widget, lambda: text if self._mode_allows(feature)
@@ -3947,6 +3959,7 @@ class _MainWindow:
         locked = self._settings_locked()
         rename = self._mode_allows("rename") and not locked
         self.settings_button.configure(state="disabled" if locked else "normal")
+        self._set_button_available(self.about_button, not locked)
         self.format_field.configure(state="normal" if rename else "disabled")
         self._set_button_available(self.insert_token_button, rename)
         self._set_button_available(self.format_reference_button, rename)
@@ -4780,9 +4793,36 @@ class _MainWindow:
             self._update_control_states()
         self.status.configure(text=message)
 
+    def _main_commands_available(self) -> bool:
+        return not (
+            self._closing or self._close_pending
+            or self.root.tk.call("grab", "current", str(self.root))
+        )
+
+    def _on_main_shortcut(self, event: tk.Event[Any]) -> str | None:
+        if not self._main_commands_available():
+            return None
+        key = event.keysym.lower()
+        shifted = bool(event.state & _SHIFT_MASK)
+        if key == "o":
+            self.controls["add_folder" if shifted else "add_files"].invoke()
+        elif key == "l" and not shifted:
+            self.settings_button.invoke()
+        elif (
+            key == "escape"
+            and self._processing_phase == "idle"
+            and self.coordinator.current is None
+            and self.import_controller.cancellation_applicable
+        ):
+            self.cancel_button.invoke()
+        else:
+            return None
+        return "break"
+
     def _select_all_rows(self, _event: tk.Event[Any]) -> str:
-        self.tree.selection_set(*self.tree.get_children(""))
-        self._update_summary()
+        if self._main_commands_available():
+            self.tree.selection_set(*self.tree.get_children(""))
+            self._update_summary()
         return "break"
 
     def _select_all_format_text(self, _event: tk.Event[Any]) -> str:
@@ -4791,7 +4831,8 @@ class _MainWindow:
         return "break"
 
     def _remove_selected_key(self, _event: tk.Event[Any]) -> str:
-        self.remove_selected()
+        if self._main_commands_available():
+            self.controls["remove"].invoke()
         return "break"
 
     def _show_tree_context_menu(self, event: tk.Event[Any]) -> None:
@@ -5185,6 +5226,24 @@ class _MainWindow:
                 widths[identifier] = width
         if widths != current.widths:
             self._store_column_preferences(mode, current.visible, widths)
+
+    def open_about(self) -> None:
+        if self._settings_locked() or not self._main_commands_available():
+            return
+        if self._about_dialog is not None:
+            self._about_dialog.deiconify()
+            self._about_dialog.lift()
+            self._about_dialog.focus_set()
+            return
+
+        dialog = AboutDialog(self.root)
+        self._about_dialog = dialog
+
+        def on_destroy(event: tk.Event[Any]) -> None:
+            if event.widget is dialog:
+                self._about_dialog = None
+
+        dialog.bind("<Destroy>", on_destroy, add="+")
 
     def open_settings(self) -> None:
         if self._settings_locked():

@@ -47,7 +47,7 @@ not implemented.
 | `src/tidyfiles/storage.py` | Writable application-directory selection and `%LOCALAPPDATA%\TidyFiles` fallback for ordinary application data. |
 | `src/tidyfiles/config.py` | Schema-v1 defaults, validation, loading, and atomic saving, including independent, default-off Auto-clean and Auto-Clear Trash settings. Invalid sort values use defaults without rewriting the file during load; other invalid configuration remains an error. |
 | `src/tidyfiles/logging_setup.py` | Rotating log setup with a 5 MB active file, three backups, and a no-op fallback when file logging cannot be opened. |
-| `src/tidyfiles/desktop_utilities.py` | Delayed desktop tooltips and the read-only application log viewer. |
+| `src/tidyfiles/desktop_utilities.py` | Delayed desktop tooltips, About dialog, and read-only application log viewer. |
 | `src/tidyfiles/profile_dialog.py` | Filename profile list, actions, and explicit format dropdown selection. |
 | `src/tidyfiles/app.py` | CustomTkinter main window, shared controls and collection-backed Treeview, mode-aware Settings, debounced filename previews and diagnostics, column customization, appearance, and window geometry preferences. |
 | `src/tidyfiles/import_controller.py` | One active discovery session, Tk-thread result consumption, bounded incremental rendering, asynchronous final-order preparation, cancellation rollback, and shutdown coordination. |
@@ -249,7 +249,12 @@ drop. The handler snapshots selection before the native Treeview press binding
 runs, then restores it after motion crosses the drag threshold; dragging an
 unselected row moves only that row. Drag auto-scroll is not implemented.
 Ctrl+A and Delete are bound to the Treeview. The rename-format field has its own
-Ctrl+A text-selection binding; Delete keeps its native text-editing behavior.
+Ctrl+A text-selection binding. Other text controls use native selection and
+editing bindings. The main window binds Ctrl+O, Ctrl+Shift+O, Ctrl+L, and Esc
+to the existing controls. A modal grab or pending close suppresses the
+main-window shortcuts. Esc invokes Cancel only during a cancellable import.
+The About dialog reads the version from `tidyfiles.__version__` and opens the
+repository on explicit request.
 Row context actions open a file
 or containing folder, copy selected names or paths in effective order, remove
 entries, or move the selection. Open File and Open Containing Folder require
