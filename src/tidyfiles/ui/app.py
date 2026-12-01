@@ -157,6 +157,7 @@ from tidyfiles.ui.desktop_utilities import AboutDialog, LogViewer, add_tooltip
 from tidyfiles.ui.format_reference import FORMAT_REFERENCE, TOKEN_GROUPS
 from tidyfiles.ui.probable_dialog import ProbableDuplicatesDialog
 from tidyfiles.ui.profile_dialog import FilenameFormatComboBox, ProfilesDialog
+from tidyfiles.ui.result_feedback import classify_trash_result, rename_result_summary
 from tidyfiles.ui.ui_preferences import (
     COLUMN_BY_ID,
     COLUMNS,
@@ -2650,7 +2651,7 @@ class _MainWindow:
         excluded.update({entry.entry_id for entry in snapshot.entries}.difference(
             self._processing_intended_ids
         ))
-        summary = self._rename_result_summary(result, clean_result, excluded, verified)
+        summary = rename_result_summary(result, clean_result, excluded, verified)
         issues = bool(excluded) or result.state is not RenameState.SUCCEEDED or any(
             item.outcome not in {RenameOutcome.RENAMED, RenameOutcome.UNCHANGED}
             for item in result.entries
@@ -2720,63 +2721,6 @@ class _MainWindow:
             self._notify_collection_changed()
         self._update_summary()
         self._finish_processing(summary, show_dialog=not verified, warning=issues)
-
-    def _rename_result_summary(
-        self, result: Any, cleanup: CleanupResult | None, excluded: set[UUID],
-        verified: tuple[VerificationResult, ...] = (),
-    ) -> str:
-        counts = {outcome: 0 for outcome in RenameOutcome}
-        for item in result.entries:
-            counts[item.outcome] += 1
-        text = (
-            f"Rename result: {counts[RenameOutcome.RENAMED]} renamed, "
-            f"{counts[RenameOutcome.UNCHANGED]} unchanged, "
-            f"{counts[RenameOutcome.FAILED_SAFE]} failed safely, "
-            f"{counts[RenameOutcome.RECOVERY_REQUIRED]} need recovery, "
-            f"{counts[RenameOutcome.NOT_PROCESSED] + len(excluded)} not processed."
-        )
-        lines = [result.detail] if result.detail else []
-        if not lines:
-            diagnostic = next(
-                (
-                    item.detail
-                    for item in result.entries
-                    if item.outcome
-                    in {RenameOutcome.FAILED_SAFE, RenameOutcome.RECOVERY_REQUIRED}
-                    and item.detail
-                ),
-                None,
-            )
-            if diagnostic:
-                lines.append(diagnostic)
-        if excluded:
-            lines.append(f"{len(excluded)} file(s) were excluded from the confirmed subset.")
-        if verified:
-            totals = {status: 0 for status in VerificationStatus}
-            for row in verified:
-                totals[row.status] += 1
-            lines.append("Post-verify · " + " · ".join(
-                f"{count} {status.value.lower()}" for status, count in totals.items() if count
-            ))
-            problems = [row for row in verified if row.status is not VerificationStatus.VERIFIED]
-            lines.extend(
-                f"{row.entry.original_filename} · {row.status.value} · {row.reason}"
-                for row in problems[:12]
-            )
-            if len(problems) > 12:
-                lines.append(f"{len(problems) - 12} more verification issue(s) in the log.")
-        if cleanup is not None:
-            if cleanup.detail:
-                lines.append(f"Auto-clean: {cleanup.detail}")
-            lines.extend(
-                f"Auto-clean failed: {item.path} — {item.reason or 'deletion failed'}"
-                for item in cleanup.failures[:12]
-            )
-            if not cleanup.detail and not cleanup.failures:
-                lines.append(f"Auto-clean removed {len(cleanup.deleted_paths)} item(s).")
-        if lines:
-            text += "\n\n" + "\n".join(lines)
-        return text
 
     def _finish_processing(
         self, message: str, *, show_dialog: bool = False, warning: bool = False,
@@ -3032,19 +2976,7 @@ class _MainWindow:
             refresh(self.collection.snapshot(), message, False)
 
     def _handle_purge(self, result: TrashResult | None, error: Exception | None) -> None:
-        moved = []
-        problems = []
-        if result is not None:
-            for item in result.entries:
-                if item.outcome is TrashOutcome.TRASHED:
-                    moved.append(item.entry_id)
-                else:
-                    detail = item.detail or result.detail or item.outcome.value.replace("_", " ")
-                    problems.append(f"{Path(item.source_path).name}: {detail}")
-            if result.detail and not problems:
-                problems.append(result.detail)
-        if error is not None:
-            problems.append(str(error))
+        moved, _, problems = classify_trash_result(result, error)
         self.collection.forget_purged(moved)
         remaining = len(self.collection.snapshot().excluded_corruption)
         message = f"Purged {len(moved)} corrupted file(s) to Trash. {remaining} remain excluded."
@@ -3062,21 +2994,12 @@ class _MainWindow:
             self._purge_notice = message
 
     def _handle_deduplicate(self, result: TrashResult | None, error: Exception | None) -> None:
-        moved = []
-        problems = []
-        if result is not None:
-            for item in result.entries:
-                if item.outcome is TrashOutcome.TRASHED:
-                    moved.append(item.entry_id)
-                    self._processing_diagnostics_by_id.pop(item.entry_id, None)
-                else:
-                    detail = item.detail or result.detail or item.outcome.value.replace("_", " ")
-                    self._processing_diagnostics_by_id[item.entry_id] = detail
-                    problems.append(f"{Path(item.source_path).name}: {detail}")
-            if result.detail and not problems:
-                problems.append(result.detail)
-        if error is not None:
-            problems.append(str(error))
+        moved, row_details, problems = classify_trash_result(result, error)
+        for entry_id, detail in row_details:
+            if detail is None:
+                self._processing_diagnostics_by_id.pop(entry_id, None)
+            else:
+                self._processing_diagnostics_by_id[entry_id] = detail
         self.collection.forget_trashed_duplicates(moved)
         remaining = len(self.collection.snapshot().excluded_duplicates)
         message = f"Moved {len(moved)} duplicate(s) to Trash. {remaining} remain excluded."

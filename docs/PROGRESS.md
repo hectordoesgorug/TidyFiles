@@ -53,7 +53,7 @@ acceptance passed on December 1, 2026. [Filename engine audit](FILENAME_ENGINE_C
 | M6-A | Implemented | Shared controls, mode-aware Settings, tooltips, and application log management. Manual acceptance deferred to M6-E. |
 | M6-B | Implemented | Filename profile management, atomic persistence, and Bulk Rename dropdown integration. Manual acceptance deferred to M6-E. |
 | M6-C | Implemented | Keyboard shortcuts and About. Manual acceptance deferred to M6-E. |
-| M6.1 | Implemented locally | Source modules organized into eight subpackages. Local Windows verification passed. Hosted verification of the relocation is pending. |
+| M6.1 | In progress | Source relocation passed local and hosted Windows verification. Result feedback extraction passed local Windows verification. |
 | M6.2 | Planned | Final documentation and repository audit after M6.1 and before M7. Required before the first stable v1.0.0 release. |
 | M7 | Planned | End-to-end integration, packaging, release readiness, and coverage closure. |
 
@@ -1515,8 +1515,27 @@ storage, logging, configuration, or GUI initialization.
 Ruff, compileall, pip check, Git whitespace checks, and local documentation
 link and anchor checks passed. Live Pylance Basic diagnostics were unavailable.
 
-Hosted Windows CI for the reorganization is pending. Visual refinement and
-manual desktop acceptance remain deferred to M6-D and M6-E.
+Hosted Windows CI passed for relocation commit
+`7547bae2ef1b5b483ca1bfcf3c0ddd3aac587d24`.
+[Passing relocation run](https://github.com/hectordoesgorug/TidyFiles/actions/runs/46755795388)
+Visual refinement and manual desktop acceptance remain deferred to M6-D and M6-E.
+
+### Result feedback extraction
+
+`ui/result_feedback.py` formats rename summaries and classifies Trash outcomes
+for Purge and Deduplicate. The formatter uses the existing outcome order,
+detail limits, and verification and cleanup text. Both Trash workflows share
+classification of moved entries and ordered failure details. The main window
+owns dialogs, logging, collection reconciliation, and operation state.
+
+On December 2, 2026, focused verification passed 130 tests in 77.96 seconds.
+The full Windows suite on Python 3.13.17 passed 1,027 tests in 385.68 seconds,
+with zero failures or skips. All 1,019 original default test IDs and 44 worker
+IDs were retained in order. Eight new default cases cover rename summaries
+and Trash result classification. Ruff, compileall, pip check, and Git
+whitespace checks passed. The opt-in real-media suite was outside the scope
+of this extraction because media execution and verification were unchanged.
+Hosted Windows CI for the extraction is pending.
 
 ## M6.2 — Final documentation and repository audit
 

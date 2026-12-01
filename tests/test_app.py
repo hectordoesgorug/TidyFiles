@@ -21,11 +21,11 @@ from tidyfiles.collection.collection import (
     FileMetadataSnapshot,
     ImportDiagnostic,
     ImportMode,
-    WorkingCollection,
 )
 from tidyfiles.collection.discovery import DiscoverySession
 from tidyfiles.config import default_config, load_config
 from tidyfiles.ui.app import _ApplicationRoot
+from tidyfiles.ui.result_feedback import rename_result_summary
 from tidyfiles.ui.ui_preferences import COLUMNS
 
 
@@ -2557,9 +2557,6 @@ def test_large_rename_failure_summary_aggregates_unprocessed_rows():
         RenameState,
     )
 
-    app = object.__new__(app_module._MainWindow)
-    app._processing_snapshot = WorkingCollection().snapshot()
-    app._processing_diagnostics_by_id = {}
     error = "Cannot persist checkpoint: [WinError 5] Access is denied."
     entries = tuple(
         RenameEntryResult(uuid4(), RenameOutcome.RENAMED)
@@ -2573,7 +2570,7 @@ def test_large_rename_failure_summary_aggregates_unprocessed_rows():
     )
     result = RenameResult(RenameState.RECOVERY_REQUIRED, uuid4(), entries, error)
 
-    summary = app._rename_result_summary(result, None, set())
+    summary = rename_result_summary(result, None, set())
 
     assert "142 renamed" in summary
     assert "1 failed safely" in summary

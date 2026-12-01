@@ -57,6 +57,7 @@ docstring. Import implementation modules directly from the paths below.
 | `src/tidyfiles/logging_setup.py` | Rotating log setup with a 5 MB active file, three backups, and a no-op fallback when file logging cannot be opened. |
 | `src/tidyfiles/ui/desktop_utilities.py` | Delayed desktop tooltips, About dialog, and read-only application log viewer. |
 | `src/tidyfiles/ui/profile_dialog.py` | Filename profile list, actions, and explicit format dropdown selection. |
+| `src/tidyfiles/ui/result_feedback.py` | Rename result summaries and shared Trash outcome classification. |
 | `src/tidyfiles/ui/app.py` | CustomTkinter main window, shared controls and collection-backed Treeview, mode-aware Settings, debounced filename previews and diagnostics, column customization, appearance, and window geometry preferences. |
 | `src/tidyfiles/collection/import_controller.py` | One active discovery session, Tk-thread result consumption, bounded incremental rendering, asynchronous final-order preparation, cancellation rollback, and shutdown coordination. |
 | `src/tidyfiles/ui/ui_preferences.py` | Per-mode Treeview column defaults and safe preference recovery, plus window-geometry parsing and virtual-screen clamping. |
@@ -709,6 +710,12 @@ success. During modification, the status area reports completed files and
 elapsed time, then estimates remaining time from measured progress. Failure
 dialogs show the aggregate result and error instead of listing every unprocessed
 path.
+
+The result feedback module formats rename summaries and classifies Trash
+transfers for Purge and Deduplicate. It takes executor results and returns
+summary text or the moved entry IDs and ordered diagnostics. The main window
+displays results, writes operation logs, and applies collection and operation
+state changes.
 
 The GUI also connects read-only startup recovery inspection, confirmed manual
 recovery-record dismissal, manual Trash clearing, and the independent
