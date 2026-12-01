@@ -53,7 +53,7 @@ acceptance passed on December 1, 2026. [Filename engine audit](FILENAME_ENGINE_C
 | M6-A | Implemented | Shared controls, mode-aware Settings, tooltips, and application log management. Manual acceptance deferred to M6-E. |
 | M6-B | Implemented | Filename profile management, atomic persistence, and Bulk Rename dropdown integration. Manual acceptance deferred to M6-E. |
 | M6-C | Implemented | Keyboard shortcuts and About. Manual acceptance deferred to M6-E. |
-| M6.1 | In progress | Source relocation passed local and hosted Windows verification. Result feedback extraction passed local Windows verification. |
+| M6.1 | In progress | Source relocation and result feedback extraction passed local and hosted Windows verification. Columns dialog extraction passed local Windows verification. |
 | M6.2 | Planned | Final documentation and repository audit after M6.1 and before M7. Required before the first stable v1.0.0 release. |
 | M7 | Planned | End-to-end integration, packaging, release readiness, and coverage closure. |
 
@@ -1535,7 +1535,27 @@ IDs were retained in order. Eight new default cases cover rename summaries
 and Trash result classification. Ruff, compileall, pip check, and Git
 whitespace checks passed. The opt-in real-media suite was outside the scope
 of this extraction because media execution and verification were unchanged.
-Hosted Windows CI for the extraction is pending.
+Hosted Windows CI for result feedback commit
+`d6009a1b9d68ecd81f4f22759395879686bc7d4f` passed Ruff and 1,027 tests
+in 265.00 seconds.
+[Passing result feedback job](https://github.com/hectordoesgorug/TidyFiles/actions/runs/46767460997/job/143071874148)
+
+### Columns dialog extraction
+
+`ui/columns_dialog.py` owns the checklist, required-column presentation,
+and dialog lifecycle. It reports toggles and restore requests through
+callbacks. The main window owns mode-specific preferences, Treeview updates,
+native width tracking, configuration writes, and closure on mode change or
+shutdown. Restore Defaults reopens the checklist with the current preferences.
+
+On December 2, 2026, the focused Windows suite passed 11 tests in 45.24
+seconds, including the isolated collection-controls worker. The existing
+mapped dialog test now also verifies Restore Defaults and callbacks from
+closed dialogs. The full Windows suite on Python 3.13.17 passed 1,027 tests
+in 380.96 seconds, with zero failures or skips. All 1,027 default test IDs
+and 44 worker IDs matched the baseline in order. Ruff, compileall, pip check,
+Git whitespace checks, and local documentation link checks passed. Hosted
+Windows CI for the Columns dialog extraction is pending.
 
 ## M6.2 — Final documentation and repository audit
 

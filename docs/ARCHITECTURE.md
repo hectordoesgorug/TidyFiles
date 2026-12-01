@@ -57,6 +57,7 @@ docstring. Import implementation modules directly from the paths below.
 | `src/tidyfiles/logging_setup.py` | Rotating log setup with a 5 MB active file, three backups, and a no-op fallback when file logging cannot be opened. |
 | `src/tidyfiles/ui/desktop_utilities.py` | Delayed desktop tooltips, About dialog, and read-only application log viewer. |
 | `src/tidyfiles/ui/profile_dialog.py` | Filename profile list, actions, and explicit format dropdown selection. |
+| `src/tidyfiles/ui/columns_dialog.py` | Mode-specific column checklist, Restore Defaults control, and dialog lifecycle. |
 | `src/tidyfiles/ui/result_feedback.py` | Rename result summaries and shared Trash outcome classification. |
 | `src/tidyfiles/ui/app.py` | CustomTkinter main window, shared controls and collection-backed Treeview, mode-aware Settings, debounced filename previews and diagnostics, column customization, appearance, and window geometry preferences. |
 | `src/tidyfiles/collection/import_controller.py` | One active discovery session, Tk-thread result consumption, bounded incremental rendering, asynchronous final-order preparation, cancellation rollback, and shutdown coordination. |
@@ -223,8 +224,11 @@ appearance, and window geometry use the existing atomic configuration file.
 Filename columns do not stretch automatically, so manually resized widths stay
 fixed while the window changes size; the horizontal scrollbar exposes columns
 outside the viewport. Widths save on divider release and before a mode switch.
-Column customization uses one dialog: reopening raises the existing window,
-switching modes closes it, and application shutdown disposes of it.
+The Columns dialog displays the active mode's checklist and reports visibility
+and restore requests through callbacks. The main window owns the preferences,
+applies them to the Treeview, and saves them through the existing configuration
+path. Reopening raises the existing window. A mode change or application
+shutdown closes it, and closing it clears the main window's reference.
 Window geometry is clamped to Tk's current virtual-screen bounds and rechecked
 after window configuration changes. The Settings window follows the current
 mode. Settings and the main window show the same Single Folder and Auto-clean

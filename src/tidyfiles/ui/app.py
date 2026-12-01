@@ -153,6 +153,7 @@ from tidyfiles.storage import StorageLocation, application_directory
 from tidyfiles.transactions.recovery import RecoveryInspection, RecoveryInspector
 from tidyfiles.transactions.transaction_journal import JournalStore, RecoveryStatus
 from tidyfiles.transactions.transaction_record import OperationType
+from tidyfiles.ui.columns_dialog import ColumnsDialog
 from tidyfiles.ui.desktop_utilities import AboutDialog, LogViewer, add_tooltip
 from tidyfiles.ui.format_reference import FORMAT_REFERENCE, TOKEN_GROUPS
 from tidyfiles.ui.probable_dialog import ProbableDuplicatesDialog
@@ -458,7 +459,7 @@ class _MainWindow:
         self._drag_selected: tuple[UUID, ...] = ()
         self._drag_target: tuple[str, bool] | None = None
         self._drag_prior_status = ""
-        self.column_dialog: ctk.CTkToplevel | None = None
+        self.column_dialog: ColumnsDialog | None = None
         self._preview_service: FilenameEvaluationService | None = None
         self._preview_progress: queue.Queue[EvaluationProgress] = queue.Queue(maxsize=64)
         self._preview_after: str | None = None
@@ -5020,86 +5021,30 @@ class _MainWindow:
     def open_columns(self) -> None:
         if self.root.winfo_exists() == 0:
             return
-        if self.column_dialog is not None:
-            try:
-                if self.column_dialog.winfo_exists():
-                    self.column_dialog.deiconify()
-                    self.column_dialog.lift()
-                    self.column_dialog.focus_force()
-                    return
-            except tk.TclError:
-                pass
-            self.column_dialog = None
-        dialog = ctk.CTkToplevel(self.root)
-        dialog.title(f"Columns — {self.active_mode}")
-        dialog.geometry("420x540")
-        dialog.minsize(360, 400)
-        dialog.transient(self.root)
-        self.column_dialog = dialog
-        dialog.bind(
-            "<Destroy>",
-            lambda event, window=dialog: self._on_columns_destroy(window, event),
-            add="+",
+        if self.column_dialog is not None and self.column_dialog.activate():
+            return
+        mode = self.active_mode
+        columns = tuple(
+            (identifier, self._mode_heading(identifier)) for identifier in MODE_COLUMNS[mode]
         )
-        dialog.protocol("WM_DELETE_WINDOW", self._close_columns)
-
-        content = ctk.CTkFrame(dialog)
-        content.pack(fill="both", expand=True, padx=12, pady=12)
-        ctk.CTkLabel(
-            content,
-            text="Show columns",
-            font=ctk.CTkFont(size=16, weight="bold"),
-            anchor="w",
-        ).pack(fill="x", padx=10, pady=(8, 5))
-        checklist = ctk.CTkScrollableFrame(content, height=390)
-        checklist.pack(fill="both", expand=True, padx=6, pady=(0, 8))
-
-        preferences = self.column_preferences[self.active_mode]
-        visible = set(preferences.visible)
-        required = REQUIRED_COLUMNS[self.active_mode]
-        for identifier in MODE_COLUMNS[self.active_mode]:
-            variable = tk.BooleanVar(master=dialog, value=identifier in visible)
-            checkbox = ctk.CTkCheckBox(
-                checklist,
-                text=self._mode_heading(identifier),
-                variable=variable,
-                state="disabled" if identifier in required else "normal",
-                command=lambda col=identifier, var=variable: self._set_column_visible(
-                    col, var.get()
-                ),
-            )
-            checkbox.pack(fill="x", padx=8, pady=4)
-            if identifier in required:
-                checkbox.select()
-
-        buttons = ctk.CTkFrame(content, fg_color="transparent")
-        buttons.pack(fill="x", padx=6, pady=(0, 6))
-        ctk.CTkButton(
-            buttons,
-            text="Restore Defaults",
-            command=self._restore_column_defaults,
-        ).pack(side="left")
-        ctk.CTkButton(buttons, text="Done", command=self._close_columns, width=85).pack(
-            side="right"
+        self.column_dialog = ColumnsDialog(
+            self.root,
+            mode,
+            columns,
+            self.column_preferences[mode].visible,
+            REQUIRED_COLUMNS[mode],
+            on_toggle=self._set_column_visible,
+            on_restore_defaults=self._restore_column_defaults,
+            on_close=self._on_columns_closed,
         )
 
-    def _on_columns_destroy(
-        self, dialog: ctk.CTkToplevel, event: tk.Event[Any]
-    ) -> None:
-        if event.widget is dialog and self.column_dialog is dialog:
+    def _on_columns_closed(self, dialog: ColumnsDialog) -> None:
+        if self.column_dialog is dialog:
             self.column_dialog = None
 
     def _close_columns(self) -> None:
-        dialog = self.column_dialog
-        if dialog is None:
-            return
-        try:
-            if dialog.winfo_exists():
-                dialog.destroy()
-        except tk.TclError:
-            pass
-        if self.column_dialog is dialog:
-            self.column_dialog = None
+        if self.column_dialog is not None:
+            self.column_dialog.close()
 
     def _set_column_visible(self, identifier: str, is_visible: bool) -> None:
         mode = self.active_mode

@@ -1020,6 +1020,15 @@ def test_columns_dialog_is_single_instance_and_mode_scoped(
 ) -> None:
     root = mapped_app_runtime["root"]
     app = mapped_app_runtime["app"]
+
+    def extension_checkbox(dialog):
+        return next(
+            widget
+            for widget in _descendants(dialog)
+            if isinstance(widget, app_module.ctk.CTkCheckBox)
+            and widget.cget("text") == "Extension"
+        )
+
     app.columns_button.invoke()
     first = app.column_dialog
     assert first is not None
@@ -1072,6 +1081,9 @@ def test_columns_dialog_is_single_instance_and_mode_scoped(
     app.open_columns()
     bulk_dialog = app.column_dialog
     assert bulk_dialog is not None
+    bulk_extension = extension_checkbox(bulk_dialog)
+    bulk_extension.select()
+    stale_toggle = bulk_extension.cget("command")
     app.tabs.set("Duplicate Finder")
     app._on_mode_change()
     root.update()
@@ -1084,15 +1096,29 @@ def test_columns_dialog_is_single_instance_and_mode_scoped(
     app.open_columns()
     assert app.column_dialog is duplicate_dialog
     bulk_visibility = app.column_preferences["Bulk Rename"].visible
-    extension = next(
-        widget
-        for widget in _descendants(duplicate_dialog)
-        if isinstance(widget, app_module.ctk.CTkCheckBox)
-        and widget.cget("text") == "Extension"
-    )
-    extension.toggle()
+    stale_toggle()
+    assert "extension" not in app.column_preferences["Duplicate Finder"].visible
+    extension_checkbox(duplicate_dialog).toggle()
     assert "extension" in app.column_preferences["Duplicate Finder"].visible
     assert app.column_preferences["Bulk Rename"].visible == bulk_visibility
+
+    restore = next(
+        widget
+        for widget in _descendants(duplicate_dialog)
+        if isinstance(widget, app_module.ctk.CTkButton)
+        and widget.cget("text") == "Restore Defaults"
+    )
+    stale_restore = restore.cget("command")
+    restore.invoke()
+    restored = app.column_dialog
+    assert duplicate_dialog.winfo_exists() == 0
+    assert restored is not None and restored is not duplicate_dialog
+    assert restored.title() == "Columns — Duplicate Finder"
+    assert extension_checkbox(restored).get() == 0
+    assert "extension" not in app.column_preferences["Duplicate Finder"].visible
+    assert app.column_preferences["Bulk Rename"].visible == bulk_visibility
+    stale_restore()
+    assert app.column_dialog is restored
 
 
 def test_sort_preference_save_failure_preserves_existing_config(
