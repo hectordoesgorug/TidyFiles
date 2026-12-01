@@ -1448,6 +1448,39 @@ On December 2, 2026, local Windows verification on Python 3.13.17 passed
 compileall, pip check, and Git whitespace checks passed. Live Pylance Basic
 diagnostics were unavailable. Manual acceptance remains deferred to M6-E.
 
+### Hosted shortcut regression
+
+Windows CI for `159d4479d875e324a0e98e0ef1d09b5a05efa984` reported 1,018
+passing tests and one failure in 381.24 seconds. The keyboard shortcut test
+timed out waiting for Files Excluded after the import reported pre-verification
+progress of 0/3. That progress is published before resolving the media probe
+or checking the first file. The assertion's idle label describes the
+processing phase, while the import controller tracks preparation separately.
+The hosted log has no worker-thread traceback.
+[Failed Windows CI job](https://github.com/hectordoesgorug/TidyFiles/actions/runs/46721164925/job/142906687872)
+
+Three ordinary local runs of the unchanged test passed. A controlled local
+run forced garbage collection in the import worker at the start of
+verification. It reproduced the same timeout and showed the worker waiting
+in a Tk font finalizer while the test pumped `root.update()`. This
+established a local mechanism for the symptom. The hosted trigger remains
+unconfirmed.
+
+The shortcut test now finalizes the closed Settings and log dialogs on the
+Tk thread before starting the import. The test enables exact duplicate
+checking and disables pre-verification, post-verification, and Auto-clean
+in its isolated settings. It asserts successful import completion and the
+presence of Files Excluded. The existing verification, Purge, and combined
+workflow tests retain their coverage.
+
+On December 2, 2026, the corrected test passed five consecutive isolated
+runs in 4.84 to 4.98 seconds each. It also passed with garbage collection
+forced during duplicate analysis after the Tk-thread cleanup. The focused
+suite passed 77 tests in 130.86 seconds. The full local Windows suite passed
+1,019 tests in 385.25 seconds with no failures or skips. Ruff, compileall,
+pip check, and Git whitespace checks passed. Hosted verification of the
+correction is pending.
+
 ## M6.1 — Targeted maintainability review
 
 After M6 and before M7, review the implemented modules and dependency boundaries

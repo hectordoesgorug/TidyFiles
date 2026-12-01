@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gc
 import threading
 
 import customtkinter as ctk
@@ -62,13 +63,19 @@ def test_keyboard_shortcuts_use_enabled_controls_and_preserve_text_input(
         _press(root, log_text, "o", _CONTROL)
         assert calls == ["files", "folder"]
         settings.destroy()
+        del settings, viewer, log_text
+        gc.collect()  # Finalize the closed dialogs on the Tk thread before importing.
 
-        app.settings["duplicate_checker"] = True
+        app.settings.update(
+            duplicate_checker=True, pre_verify=False, post_verify=False, auto_clean=False,
+        )
         keeper, duplicate, unrelated = (tmp_path / name for name in ("a.txt", "b.txt", "c.txt"))
         for path, text in ((keeper, "copy"), (duplicate, "copy"), (unrelated, "other")):
             path.write_text(text, encoding="utf-8")
         assert app.import_controller.start_files((keeper, duplicate, unrelated))
-        _wait_for(root, lambda: app._files_excluded_dialog is not None)
+        _wait_for(root, lambda: not app.import_controller.busy)
+        assert app._last_import_report.state is DiscoveryState.COMPLETE
+        assert app._files_excluded_dialog is not None
         app._dismiss_files_excluded(continue_review=False)
         _switch_mode(app, "Duplicate Finder")
         _press(root, app.tree, "a", _CONTROL)
