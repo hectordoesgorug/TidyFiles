@@ -13,22 +13,28 @@ from uuid import uuid4
 import pytest
 from test_discovery import _complete
 
-import tidyfiles.managed_trash as trash_module
+import tidyfiles.filesystem.managed_trash as trash_module
+import tidyfiles.filesystem.windows_trash as native
 import tidyfiles.storage as storage
-import tidyfiles.transaction_journal as journal_module
-import tidyfiles.windows_trash as native
-from tidyfiles.collection import ExcludedDuplicate, WorkingCollection
-from tidyfiles.destination_observation import (
+import tidyfiles.transactions.transaction_journal as journal_module
+from tidyfiles.analysis.duplicate_analysis import DuplicateAnalyzer
+from tidyfiles.collection.collection import ExcludedDuplicate, WorkingCollection
+from tidyfiles.collection.discovery import FilesystemDiscovery
+from tidyfiles.filesystem.managed_trash import (
+    TrashExecutor,
+    TrashOutcome,
+    TrashScope,
+    TrashSource,
+    TrashState,
+)
+from tidyfiles.operations.destination_observation import (
     _INVALID_HANDLE,
     PathOccupancy,
     WindowsPathObserver,
 )
-from tidyfiles.discovery import FilesystemDiscovery
-from tidyfiles.duplicate_analysis import DuplicateAnalyzer
-from tidyfiles.managed_trash import TrashExecutor, TrashOutcome, TrashScope, TrashSource, TrashState
-from tidyfiles.modifying_jobs import ModifyingJobCoordinator
-from tidyfiles.transaction_journal import JournalSession, JournalStore, RecoveryStatus
-from tidyfiles.transaction_record import (
+from tidyfiles.operations.modifying_jobs import ModifyingJobCoordinator
+from tidyfiles.transactions.transaction_journal import JournalSession, JournalStore, RecoveryStatus
+from tidyfiles.transactions.transaction_record import (
     TRASH_COPY_BEFORE_REMOVE,
     TRASH_COPY_REMOVED,
     OperationType,

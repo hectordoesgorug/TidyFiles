@@ -9,28 +9,41 @@ from time import perf_counter
 
 import pytest
 
-import tidyfiles.rename_executor as executor_module
-import tidyfiles.transaction_journal as journal_module
-from tidyfiles.collection import (
+import tidyfiles.operations.rename_executor as executor_module
+import tidyfiles.transactions.transaction_journal as journal_module
+from tidyfiles.collection.collection import (
     FileMetadataSnapshot,
     FileSystemIdentitySnapshot,
     ImportMode,
     WorkingCollection,
 )
-from tidyfiles.destination_observation import WindowsPathObserver
-from tidyfiles.destination_planning import DestinationOptions
-from tidyfiles.execution_preflight import (
+from tidyfiles.filename.filename_integration import (
+    EvaluationMode,
+    EvaluationSettings,
+    evaluate_collection,
+)
+from tidyfiles.filesystem.windows_rename import BoundRename
+from tidyfiles.operations.destination_observation import WindowsPathObserver
+from tidyfiles.operations.destination_planning import DestinationOptions
+from tidyfiles.operations.execution_preflight import (
     PreflightRequest,
     PreflightState,
     capture_review_plan,
     run_preflight,
 )
-from tidyfiles.filename_integration import EvaluationMode, EvaluationSettings, evaluate_collection
-from tidyfiles.modifying_jobs import ModifyingJobCoordinator, ModifyingJobError
-from tidyfiles.rename_executor import RenameExecutor, RenameOutcome, RenameScope, RenameState
-from tidyfiles.transaction_journal import JournalStore, RecoveryStatus
-from tidyfiles.transaction_record import OperationType, TransactionRecord, TransactionState
-from tidyfiles.windows_rename import BoundRename
+from tidyfiles.operations.modifying_jobs import ModifyingJobCoordinator, ModifyingJobError
+from tidyfiles.operations.rename_executor import (
+    RenameExecutor,
+    RenameOutcome,
+    RenameScope,
+    RenameState,
+)
+from tidyfiles.transactions.transaction_journal import JournalStore, RecoveryStatus
+from tidyfiles.transactions.transaction_record import (
+    OperationType,
+    TransactionRecord,
+    TransactionState,
+)
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="Native Windows rename tests")
 

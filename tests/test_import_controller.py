@@ -9,17 +9,17 @@ from uuid import UUID
 
 import pytest
 
-import tidyfiles.discovery as discovery_module
-from tidyfiles.collection import ImportMode, WorkingCollection
-from tidyfiles.config import DuplicatePreferences
-from tidyfiles.discovery import (
+import tidyfiles.collection.discovery as discovery_module
+from tidyfiles.analysis.duplicate_analysis import DuplicateAnalyzer
+from tidyfiles.collection.collection import ImportMode, WorkingCollection
+from tidyfiles.collection.discovery import (
     DiscoveryDisposition,
     DiscoveryReport,
     DiscoverySession,
     DiscoveryState,
 )
-from tidyfiles.duplicate_analysis import DuplicateAnalyzer
-from tidyfiles.import_controller import ImportController
+from tidyfiles.collection.import_controller import ImportController
+from tidyfiles.config import DuplicatePreferences
 
 
 class _FakeRoot:

@@ -9,14 +9,21 @@ from uuid import uuid4
 
 import pytest
 
-from tidyfiles.collection import ImportDiagnostic, ImportMode, WorkingCollection
-from tidyfiles.destination_observation import (
+from tidyfiles.collection.collection import ImportDiagnostic, ImportMode, WorkingCollection
+from tidyfiles.filename.filename_integration import (
+    DiagnosticKind,
+    EvaluationMode,
+    EvaluationSettings,
+    EvaluationState,
+    evaluate_collection,
+)
+from tidyfiles.operations.destination_observation import (
     PathObservation,
     PathOccupancy,
     WindowsPathObserver,
     path_key,
 )
-from tidyfiles.destination_planning import (
+from tidyfiles.operations.destination_planning import (
     DependencyKind,
     DestinationOptions,
     EntryState,
@@ -24,13 +31,6 @@ from tidyfiles.destination_planning import (
     PlanState,
     plan_destinations,
     replan_collision_subset,
-)
-from tidyfiles.filename_integration import (
-    DiagnosticKind,
-    EvaluationMode,
-    EvaluationSettings,
-    EvaluationState,
-    evaluate_collection,
 )
 
 _ROOT = r"D:\Photos"

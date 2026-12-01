@@ -15,18 +15,18 @@ import customtkinter as ctk
 import pytest
 from support import NO_CONSOLE, create_test_window
 
-import tidyfiles.app as app_module
-import tidyfiles.discovery as discovery_module
-from tidyfiles.app import _ApplicationRoot
-from tidyfiles.collection import (
+import tidyfiles.collection.discovery as discovery_module
+import tidyfiles.ui.app as app_module
+from tidyfiles.collection.collection import (
     FileMetadataSnapshot,
     ImportDiagnostic,
     ImportMode,
     WorkingCollection,
 )
+from tidyfiles.collection.discovery import DiscoverySession
 from tidyfiles.config import default_config, load_config
-from tidyfiles.discovery import DiscoverySession
-from tidyfiles.ui_preferences import COLUMNS
+from tidyfiles.ui.app import _ApplicationRoot
+from tidyfiles.ui.ui_preferences import COLUMNS
 
 
 def _descendants(widget):
@@ -74,8 +74,8 @@ def test_import_issues_omit_confirmed_corruption(tmp_path, monkeypatch, caplog, 
 
     from PIL import Image
 
-    from tidyfiles.transaction_journal import JournalStore
-    from tidyfiles.verification import VerificationStatus
+    from tidyfiles.analysis.verification import VerificationStatus
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     local = tmp_path / "local"
     local.mkdir()
@@ -156,8 +156,8 @@ def test_import_issues_omit_confirmed_corruption(tmp_path, monkeypatch, caplog, 
 
 
 def _mock_wav_probe(monkeypatch):
-    import tidyfiles.verification as verification
-    from tidyfiles.media_tools import MediaTool, MediaToolError, MediaTools
+    import tidyfiles.analysis.verification as verification
+    from tidyfiles.media.media_tools import MediaTool, MediaToolError, MediaTools
 
     probe = MediaTool("ffprobe", Path("C:/fixture/ffprobe.exe"), "test")
     monkeypatch.setattr(
@@ -193,9 +193,9 @@ def test_pre_verification_and_purge_workflow(tmp_path, monkeypatch, scenario):
 
     from PIL import Image
 
-    import tidyfiles.managed_trash as trash
+    import tidyfiles.filesystem.managed_trash as trash
     import tidyfiles.storage as storage
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     app_dir, local = tmp_path / "app", tmp_path / "local"
     app_dir.mkdir()
@@ -484,7 +484,7 @@ def test_post_verification_before_auto_clean(tmp_path, monkeypatch, enabled):
         return
     from PIL import Image
 
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     folder, local = tmp_path / "import", tmp_path / "local"
     nested = folder / "nested"
@@ -580,9 +580,9 @@ def test_post_verification_before_auto_clean(tmp_path, monkeypatch, enabled):
 def test_exact_duplicate_workflow(tmp_path, monkeypatch, caplog, choice):
     if _run_gui_test_in_isolated_process(f"test_exact_duplicate_workflow[{choice}]"):
         return
-    import tidyfiles.duplicate_analysis as duplicate_module
+    import tidyfiles.analysis.duplicate_analysis as duplicate_module
     import tidyfiles.storage as storage
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     app_dir = tmp_path / "app"
     app_dir.mkdir()
@@ -773,7 +773,7 @@ def test_perceptual_import_and_review(tmp_path, monkeypatch, scenario):
     from test_perceptual_analysis import _pattern
 
     import tidyfiles.storage as storage
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     app_path, local = tmp_path / "app", tmp_path / "local"
     app_path.mkdir()
@@ -972,9 +972,9 @@ def test_portable_media_settings_do_not_block_rename_and_refresh_after_import(
         "test_portable_media_settings_do_not_block_rename_and_refresh_after_import"
     ):
         return
-    import tidyfiles.media_tools as media
+    import tidyfiles.media.media_tools as media
     from tidyfiles.config import get_duplicate_preferences
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     root_dir, source, local = (tmp_path / name for name in ("app", "source", "local"))
     for directory in (root_dir, source, local):
@@ -1084,7 +1084,7 @@ def _confirm_review(app, label: str) -> None:
 def test_main_window_collection_columns_import_and_persistence(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     config_path = tmp_path / "config.json"
     local_app_data = tmp_path / "local"
@@ -1492,7 +1492,7 @@ def test_process_button_runs_conflict_free_plan_without_review(tmp_path, monkeyp
         "test_process_button_runs_conflict_free_plan_without_review"
     ):
         return
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     source = tmp_path / "source.txt"
     source.write_bytes(b"fixture contents")
@@ -1540,7 +1540,7 @@ def test_collision_subset_processes_only_confirmed_unaffected_file(
         "test_collision_subset_processes_only_confirmed_unaffected_file"
     ):
         return
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     blocked = tmp_path / "blocked.txt"
     free = tmp_path / "free.txt"
@@ -1588,8 +1588,8 @@ def test_invalid_filename_blocks_and_changed_preflight_requires_review(
         "test_invalid_filename_blocks_and_changed_preflight_requires_review"
     ):
         return
-    from tidyfiles.destination_planning import PlanState
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.operations.destination_planning import PlanState
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     source = tmp_path / "source.txt"
     source.write_bytes(b"fixture contents")
@@ -1644,7 +1644,7 @@ def test_single_folder_and_auto_clean_use_the_original_folder_snapshot(
         "test_single_folder_and_auto_clean_use_the_original_folder_snapshot"
     ):
         return
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     root_folder = tmp_path / "import-root"
     nested = root_folder / "nested"
@@ -1703,7 +1703,7 @@ def test_incomplete_import_requires_acknowledgment_before_rename(tmp_path, monke
         "test_incomplete_import_requires_acknowledgment_before_rename"
     ):
         return
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     source = tmp_path / "source.txt"
     source.write_bytes(b"fixture contents")
@@ -1754,7 +1754,7 @@ def test_manual_trash_clear_requires_confirmation_and_auto_clear_defaults_off(
         "test_manual_trash_clear_requires_confirmation_and_auto_clear_defaults_off"
     ):
         return
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     class TrashService:
         def __init__(self):
@@ -1813,7 +1813,7 @@ def test_auto_clear_trash_runs_only_during_enabled_normal_exit(tmp_path, monkeyp
         "test_auto_clear_trash_runs_only_during_enabled_normal_exit"
     ):
         return
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     class TrashService:
         def __init__(self):
@@ -1861,8 +1861,8 @@ def test_auto_clear_trash_exit_silently_handles_empty_and_cleared_trash(
     if os.name != "nt":
         pytest.skip("Managed Trash filesystem checks require Windows")
 
-    import tidyfiles.cleanup as cleanup_module
-    from tidyfiles.transaction_journal import JournalStore
+    import tidyfiles.filesystem.cleanup as cleanup_module
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     warnings = []
     confirmations = []
@@ -1944,7 +1944,7 @@ def test_startup_recovery_notice_shows_paths_stages_and_explorer_location(
         "test_startup_recovery_notice_shows_paths_stages_and_explorer_location"
     ):
         return
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     (tmp_path / "local").mkdir()
     journals = JournalStore(app_dir=tmp_path / "app", local_app_data=tmp_path / "local")
@@ -2024,7 +2024,7 @@ def test_recovery_record_clearing_confirms_selection_and_refreshes_warnings(
         "test_recovery_record_clearing_confirms_selection_and_refreshes_warnings"
     ):
         return
-    from tidyfiles.transaction_journal import JournalStore, RecoveryClearResult
+    from tidyfiles.transactions.transaction_journal import JournalStore, RecoveryClearResult
 
     (tmp_path / "local").mkdir()
     journals = JournalStore(app_dir=tmp_path / "app", local_app_data=tmp_path / "local")
@@ -2125,7 +2125,7 @@ def test_modifying_phase_disables_conflicting_actions_and_blocks_cancel_and_clos
         "test_modifying_phase_disables_conflicting_actions_and_blocks_cancel_and_close"
     ):
         return
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     source = tmp_path / "source.txt"
     source.write_bytes(b"fixture contents")
@@ -2184,8 +2184,8 @@ def test_movement_button_geometry_stays_stable_during_collection_updates(
         "test_movement_button_geometry_stays_stable_during_collection_updates"
     ):
         return
-    from tidyfiles.sorting import SortCriterion, SortDirection, SortPreferences
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.collection.sorting import SortCriterion, SortDirection, SortPreferences
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     root_folder = tmp_path / "scan"
     root_folder.mkdir()
@@ -2245,7 +2245,7 @@ def test_process_button_colors_follow_availability_in_both_themes(tmp_path, monk
         "test_process_button_colors_follow_availability_in_both_themes"
     ):
         return
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     source = tmp_path / "source.txt"
     source.write_bytes(b"fixture")
@@ -2285,7 +2285,7 @@ def test_settings_opens_repeatedly_after_switching_light_and_dark(tmp_path, monk
         "test_settings_opens_repeatedly_after_switching_light_and_dark"
     ):
         return
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     (tmp_path / "local").mkdir()
     journals = JournalStore(app_dir=tmp_path / "app", local_app_data=tmp_path / "local")
@@ -2335,7 +2335,7 @@ def test_empty_managed_trash_states_show_message_without_clearing(tmp_path, monk
         "test_empty_managed_trash_states_show_message_without_clearing"
     ):
         return
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     class TrashService:
         def __init__(self):
@@ -2413,8 +2413,8 @@ def test_manual_clear_trash_confirms_and_removes_empty_recognized_batches(tmp_pa
         "test_manual_clear_trash_confirms_and_removes_empty_recognized_batches"
     ):
         return
-    import tidyfiles.cleanup as cleanup_module
-    from tidyfiles.transaction_journal import JournalStore
+    import tidyfiles.filesystem.cleanup as cleanup_module
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     trash = tmp_path / "trash"
     batch = trash / "20261126_010203"
@@ -2456,7 +2456,7 @@ def test_failed_import_view_rebuild_blocks_rename_until_refresh(tmp_path, monkey
         "test_failed_import_view_rebuild_blocks_rename_until_refresh"
     ):
         return
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     prior = tmp_path / "prior.txt"
     discarded = tmp_path / "discarded.txt"
@@ -2516,8 +2516,8 @@ def test_rename_progress_shows_measured_elapsed_and_delays_eta(tmp_path, monkeyp
         "test_rename_progress_shows_measured_elapsed_and_delays_eta"
     ):
         return
-    from tidyfiles.rename_executor import RenameProgress
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.operations.rename_executor import RenameProgress
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     (tmp_path / "local").mkdir()
     journals = JournalStore(app_dir=tmp_path / "app", local_app_data=tmp_path / "local")
@@ -2550,7 +2550,7 @@ def test_rename_progress_shows_measured_elapsed_and_delays_eta(tmp_path, monkeyp
 
 
 def test_large_rename_failure_summary_aggregates_unprocessed_rows():
-    from tidyfiles.rename_executor import (
+    from tidyfiles.operations.rename_executor import (
         RenameEntryResult,
         RenameOutcome,
         RenameResult,

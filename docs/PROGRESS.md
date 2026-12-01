@@ -53,7 +53,7 @@ acceptance passed on December 1, 2026. [Filename engine audit](FILENAME_ENGINE_C
 | M6-A | Implemented | Shared controls, mode-aware Settings, tooltips, and application log management. Manual acceptance deferred to M6-E. |
 | M6-B | Implemented | Filename profile management, atomic persistence, and Bulk Rename dropdown integration. Manual acceptance deferred to M6-E. |
 | M6-C | Implemented | Keyboard shortcuts and About. Manual acceptance deferred to M6-E. |
-| M6.1 | Planned | Targeted maintainability review after M6 and before M7. Use implemented features and their dependencies to determine which changes are justified. |
+| M6.1 | Implemented locally | Source modules organized into eight subpackages. Local Windows verification passed. Hosted verification of the relocation is pending. |
 | M6.2 | Planned | Final documentation and repository audit after M6.1 and before M7. Required before the first stable v1.0.0 release. |
 | M7 | Planned | End-to-end integration, packaging, release readiness, and coverage closure. |
 
@@ -1478,20 +1478,45 @@ runs in 4.84 to 4.98 seconds each. It also passed with garbage collection
 forced during duplicate analysis after the Tk-thread cleanup. The focused
 suite passed 77 tests in 130.86 seconds. The full local Windows suite passed
 1,019 tests in 385.25 seconds with no failures or skips. Ruff, compileall,
-pip check, and Git whitespace checks passed. Hosted verification of the
-correction is pending.
+pip check, and Git whitespace checks passed. Hosted Windows CI for
+`aedf1d05a9aaeb2fbbb6c788abedfeddadeca20e` passed Ruff and 1,019 tests
+in 257.95 seconds on Python 3.13.17.
+[Passing Windows CI job](https://github.com/hectordoesgorug/TidyFiles/actions/runs/46748160814/job/143003590030)
 
 ## M6.1 — Targeted maintainability review
 
-After M6 and before M7, review the implemented modules and dependency boundaries
-for concrete sources of duplication, coupling, or testing difficulty. Extract
-coherent responsibilities where they improve maintainability. Retain existing
-module boundaries where they work well.
+Organized 39 existing modules under `ui`, `collection`, `filename`, `analysis`,
+`media`, `operations`, `transactions`, and `filesystem`, keeping their
+basenames. Version 0.1.0 and `python -m tidyfiles` remain at the package root
+with the startup foundations. Updated source imports, test patches, and test
+subprocess imports to use the canonical paths. The collection implementation
+is `tidyfiles.collection.collection`.
+[Package components](ARCHITECTURE.md#package-components)
 
-For approved changes, update affected imports, tests, entry points, and resource
-paths. Preserve configuration, portable storage, and established behavior.
-Record any changes in a separate commit verified by the complete regression
-suite and Windows CI before packaging.
+The import graph preserves the original dependency edges and has no eager
+cycles. The review retained the existing module boundaries and startup order.
+Configuration, profiles, logs, managed Trash, journals, and recovery records
+use the existing paths and formats. No migration is required.
+
+On December 2, 2026, the unchanged Windows baseline on Python 3.13.17
+passed 1,019 tests in 396.19 seconds. After relocation, the full suite passed
+1,019 tests in 383.64 seconds, with zero failures or skips. All 1,019 default
+test IDs and 44 worker test IDs matched the baseline in order. The final
+focused suite passed 649 tests in 108.03 seconds, and the desktop suite passed
+52 tests in 111.52 seconds. The opt-in FFmpeg and FFprobe integration suite
+passed 30 tests in 23.61 seconds.
+
+An offline wheel contained all 54 Python files, and all 54 imported from the
+isolated installation. The documented `python -m tidyfiles` entry point reached
+the Tk event loop with portable and Local AppData storage in disposable
+environments. The installed entry point rejected a second instance before
+storage, logging, configuration, or GUI initialization.
+
+Ruff, compileall, pip check, Git whitespace checks, and local documentation
+link and anchor checks passed. Live Pylance Basic diagnostics were unavailable.
+
+Hosted Windows CI for the reorganization is pending. Visual refinement and
+manual desktop acceptance remain deferred to M6-D and M6-E.
 
 ## M6.2 — Final documentation and repository audit
 

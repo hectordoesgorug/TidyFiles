@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-import tidyfiles.sorting as sorting
-from tidyfiles.collection import FileMetadataSnapshot, ImportMode, WorkingCollection
-from tidyfiles.filename_integration import evaluate_collection
-from tidyfiles.sorting import (
+import tidyfiles.collection.sorting as sorting
+from tidyfiles.collection.collection import FileMetadataSnapshot, ImportMode, WorkingCollection
+from tidyfiles.collection.sorting import (
     SortCriterion,
     SortDirection,
     natural_sort_key,
 )
+from tidyfiles.filename.filename_integration import evaluate_collection
 
 
 def _collection(rows):

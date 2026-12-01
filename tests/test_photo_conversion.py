@@ -6,9 +6,9 @@ from uuid import UUID
 import pytest
 from PIL import Image
 
-from tidyfiles import photo_conversion
-from tidyfiles.photo_conversion import PhotoConversionStatus, convert_photo
-from tidyfiles.repacker import RepackerOptions
+from tidyfiles.media import photo_conversion
+from tidyfiles.media.photo_conversion import PhotoConversionStatus, convert_photo
+from tidyfiles.media.repacker import RepackerOptions
 
 _JPEG = RepackerOptions(True, 4, "JPEG")
 _SIZE = (32, 16)

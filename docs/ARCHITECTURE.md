@@ -38,6 +38,14 @@ not implemented.
 
 ## Package components
 
+The package root owns the entry point, version, and startup foundations.
+The desktop code in `ui` composes the collection, filename, analysis, and
+operation services. Collection snapshots connect discovery and sorting with
+filename evaluation and read-only analysis. Media support provides probing and
+conversion, and the operation executors use the transaction and filesystem
+services for journaled changes. Each subpackage initializer contains only a
+docstring. Import implementation modules directly from the paths below.
+
 | Module | Current responsibility |
 | --- | --- |
 | `src/tidyfiles/__init__.py` | Package version. |
@@ -47,45 +55,45 @@ not implemented.
 | `src/tidyfiles/storage.py` | Writable application-directory selection and `%LOCALAPPDATA%\TidyFiles` fallback for ordinary application data. |
 | `src/tidyfiles/config.py` | Schema-v1 defaults, validation, loading, and atomic saving, including independent, default-off Auto-clean and Auto-Clear Trash settings. Invalid sort values use defaults without rewriting the file during load; other invalid configuration remains an error. |
 | `src/tidyfiles/logging_setup.py` | Rotating log setup with a 5 MB active file, three backups, and a no-op fallback when file logging cannot be opened. |
-| `src/tidyfiles/desktop_utilities.py` | Delayed desktop tooltips, About dialog, and read-only application log viewer. |
-| `src/tidyfiles/profile_dialog.py` | Filename profile list, actions, and explicit format dropdown selection. |
-| `src/tidyfiles/app.py` | CustomTkinter main window, shared controls and collection-backed Treeview, mode-aware Settings, debounced filename previews and diagnostics, column customization, appearance, and window geometry preferences. |
-| `src/tidyfiles/import_controller.py` | One active discovery session, Tk-thread result consumption, bounded incremental rendering, asynchronous final-order preparation, cancellation rollback, and shutdown coordination. |
-| `src/tidyfiles/ui_preferences.py` | Per-mode Treeview column defaults and safe preference recovery, plus window-geometry parsing and virtual-screen clamping. |
-| `src/tidyfiles/collection.py` | GUI-independent working collection with one authoritative ordered ID sequence, indexed membership, import lifecycle, management operations, ordering mode, and immutable snapshots. |
-| `src/tidyfiles/discovery.py` | Read-only file and recursive folder discovery, exclusions, metadata snapshots, one bounded background producer, batched collection updates, cooperative cancellation, and complete/incomplete/failed outcomes. |
-| `src/tidyfiles/sorting.py` | Pure sort criteria, directions, natural comparison keys, legacy file categories, and deterministic ordering without filesystem access. |
-| `src/tidyfiles/filename_format.py` | Pure parser producing immutable, source-ordered literal spans and token occurrences; structured parse errors retain the exact input expression, offset, and optional offending token. |
-| `src/tidyfiles/filename_evaluator.py` | Pure per-file and ordered-batch evaluation of parsed tokens and extensions; returns raw values, resolved candidates, validated names, and file-specific diagnostics. |
-| `src/tidyfiles/filename_integration.py` | Collection-snapshot adapter, read-only directory-count cache, structured evaluation results, request-currency checks, cooperative cancellation, progress, and one bounded background worker. |
-| `src/tidyfiles/format_reference.py` | Categorized parser-valid token insertion examples and the read-only filename-format reference text. |
-| `src/tidyfiles/filename_validation.py` | Pure legacy-character substitution and validation of one Windows filename component, including reserved device names, Unicode safety, and UTF-16 component length. |
-| `src/tidyfiles/destination_planning.py` | Read-only batch planning from a finalized snapshot and current filename evaluation, collision and dependency classification, and collision-only subset replanning. |
-| `src/tidyfiles/destination_observation.py` | Literal local Windows path, ancestor, volume, directory case, and occupancy observations. |
-| `src/tidyfiles/execution_preflight.py` | Review-time identity capture, full-batch refresh, and read-only identity, destination and exact-set revalidation. |
-| `src/tidyfiles/preflight_service.py` | A bounded preflight worker with replacement, cancellation, progress, and current-result tracking. |
-| `src/tidyfiles/duplicate_analysis.py` | Read-only exact duplicate analysis of finalized collection snapshots, with bounded hashing, byte confirmation, ordered results, progress, and session-scoped evidence. |
-| `src/tidyfiles/perceptual_analysis.py` | Read-only 64-bit image and sampled video perceptual hashing, session-scoped evidence, and deterministic probable-duplicate grouping. |
-| `src/tidyfiles/verification.py` | Bounded read-only integrity checks for Pre-verify and Post-verify, including classification and corruption evidence. |
-| `src/tidyfiles/media_metadata.py` | Background media cell values and review thumbnail preparation, with source observation checks. |
-| `src/tidyfiles/probable_dialog.py` | Modal group review, checkbox controls, and routing of the user's choice. |
-| `src/tidyfiles/media_tools.py` | Portable FFmpeg and FFprobe resolution, bounded subprocesses, and explicitly authorized import. |
-| `src/tidyfiles/repacker.py` | Repacker preferences and pure per-file format eligibility and output naming. |
-| `src/tidyfiles/photo_conversion.py` | Single-file Pillow encoding to an exclusive temporary output, with per-attempt cleanup. |
-| `src/tidyfiles/media_conversion.py` | Single-file FFmpeg video and audio conversion to reserved temporary outputs. |
-| `src/tidyfiles/repack_executor.py` | Standalone destination planning and combined execution of reviewed plans, mandatory output verification, journaled installation and source retirement, and recovery. |
-| `src/tidyfiles/image_support.py` | Shared on-demand HEIF decoder registration for image consumers. |
-| `src/tidyfiles/transaction_record.py` | Versioned transaction records, Windows identity encoding, and finalization evidence validation. |
-| `src/tidyfiles/transaction_journal.py` | Pinned journal sessions, atomic persistence, the independent recovery locator, read-only discovery, and explicitly authorized recovery-record dismissal. |
-| `src/tidyfiles/recovery.py` | Read-only current recovery observations and path/identity overlap protection for modifying services. |
-| `src/tidyfiles/cleanup.py` | Snapshot-scoped Auto-clean, temporary artifact cleanup, and guarded managed Trash clearing. |
-| `src/tidyfiles/windows_cleanup.py` | No-reparse directory enumeration and identity-bound deletion of files or verified empty directories. |
-| `src/tidyfiles/modifying_jobs.py` | Exclusive job reservation and preparation, modification, cancellation, and closure state. |
-| `src/tidyfiles/rename_executor.py` | Authorized scope binding, sequential dependency execution, journal checkpoints, and verified results. |
-| `src/tidyfiles/windows_rename.py` | Handle-relative, non-overwriting Windows rename and creation-time preservation. |
-| `src/tidyfiles/managed_trash.py` | Explicit Trash scope, centralized batch naming, transfer sequencing, and verified results. |
-| `src/tidyfiles/windows_trash.py` | Handle-relative batch creation, exclusive cross-volume copy, metadata and content checks, and guarded source removal. |
-| `src/tidyfiles/filesystem_paths.py` | Shared Windows system path and clutter-name exclusions. |
+| `src/tidyfiles/ui/desktop_utilities.py` | Delayed desktop tooltips, About dialog, and read-only application log viewer. |
+| `src/tidyfiles/ui/profile_dialog.py` | Filename profile list, actions, and explicit format dropdown selection. |
+| `src/tidyfiles/ui/app.py` | CustomTkinter main window, shared controls and collection-backed Treeview, mode-aware Settings, debounced filename previews and diagnostics, column customization, appearance, and window geometry preferences. |
+| `src/tidyfiles/collection/import_controller.py` | One active discovery session, Tk-thread result consumption, bounded incremental rendering, asynchronous final-order preparation, cancellation rollback, and shutdown coordination. |
+| `src/tidyfiles/ui/ui_preferences.py` | Per-mode Treeview column defaults and safe preference recovery, plus window-geometry parsing and virtual-screen clamping. |
+| `src/tidyfiles/collection/collection.py` | GUI-independent working collection with one authoritative ordered ID sequence, indexed membership, import lifecycle, management operations, ordering mode, and immutable snapshots. |
+| `src/tidyfiles/collection/discovery.py` | Read-only file and recursive folder discovery, exclusions, metadata snapshots, one bounded background producer, batched collection updates, cooperative cancellation, and complete/incomplete/failed outcomes. |
+| `src/tidyfiles/collection/sorting.py` | Pure sort criteria, directions, natural comparison keys, legacy file categories, and deterministic ordering without filesystem access. |
+| `src/tidyfiles/filename/filename_format.py` | Pure parser producing immutable, source-ordered literal spans and token occurrences; structured parse errors retain the exact input expression, offset, and optional offending token. |
+| `src/tidyfiles/filename/filename_evaluator.py` | Pure per-file and ordered-batch evaluation of parsed tokens and extensions; returns raw values, resolved candidates, validated names, and file-specific diagnostics. |
+| `src/tidyfiles/filename/filename_integration.py` | Collection-snapshot adapter, read-only directory-count cache, structured evaluation results, request-currency checks, cooperative cancellation, progress, and one bounded background worker. |
+| `src/tidyfiles/ui/format_reference.py` | Categorized parser-valid token insertion examples and the read-only filename-format reference text. |
+| `src/tidyfiles/filename/filename_validation.py` | Pure legacy-character substitution and validation of one Windows filename component, including reserved device names, Unicode safety, and UTF-16 component length. |
+| `src/tidyfiles/operations/destination_planning.py` | Read-only batch planning from a finalized snapshot and current filename evaluation, collision and dependency classification, and collision-only subset replanning. |
+| `src/tidyfiles/operations/destination_observation.py` | Literal local Windows path, ancestor, volume, directory case, and occupancy observations. |
+| `src/tidyfiles/operations/execution_preflight.py` | Review-time identity capture, full-batch refresh, and read-only identity, destination and exact-set revalidation. |
+| `src/tidyfiles/operations/preflight_service.py` | A bounded preflight worker with replacement, cancellation, progress, and current-result tracking. |
+| `src/tidyfiles/analysis/duplicate_analysis.py` | Read-only exact duplicate analysis of finalized collection snapshots, with bounded hashing, byte confirmation, ordered results, progress, and session-scoped evidence. |
+| `src/tidyfiles/analysis/perceptual_analysis.py` | Read-only 64-bit image and sampled video perceptual hashing, session-scoped evidence, and deterministic probable-duplicate grouping. |
+| `src/tidyfiles/analysis/verification.py` | Bounded read-only integrity checks for Pre-verify and Post-verify, including classification and corruption evidence. |
+| `src/tidyfiles/media/media_metadata.py` | Background media cell values and review thumbnail preparation, with source observation checks. |
+| `src/tidyfiles/ui/probable_dialog.py` | Modal group review, checkbox controls, and routing of the user's choice. |
+| `src/tidyfiles/media/media_tools.py` | Portable FFmpeg and FFprobe resolution, bounded subprocesses, and explicitly authorized import. |
+| `src/tidyfiles/media/repacker.py` | Repacker preferences and pure per-file format eligibility and output naming. |
+| `src/tidyfiles/media/photo_conversion.py` | Single-file Pillow encoding to an exclusive temporary output, with per-attempt cleanup. |
+| `src/tidyfiles/media/media_conversion.py` | Single-file FFmpeg video and audio conversion to reserved temporary outputs. |
+| `src/tidyfiles/operations/repack_executor.py` | Standalone destination planning and combined execution of reviewed plans, mandatory output verification, journaled installation and source retirement, and recovery. |
+| `src/tidyfiles/media/image_support.py` | Shared on-demand HEIF decoder registration for image consumers. |
+| `src/tidyfiles/transactions/transaction_record.py` | Versioned transaction records, Windows identity encoding, and finalization evidence validation. |
+| `src/tidyfiles/transactions/transaction_journal.py` | Pinned journal sessions, atomic persistence, the independent recovery locator, read-only discovery, and explicitly authorized recovery-record dismissal. |
+| `src/tidyfiles/transactions/recovery.py` | Read-only current recovery observations and path/identity overlap protection for modifying services. |
+| `src/tidyfiles/filesystem/cleanup.py` | Snapshot-scoped Auto-clean, temporary artifact cleanup, and guarded managed Trash clearing. |
+| `src/tidyfiles/filesystem/windows_cleanup.py` | No-reparse directory enumeration and identity-bound deletion of files or verified empty directories. |
+| `src/tidyfiles/operations/modifying_jobs.py` | Exclusive job reservation and preparation, modification, cancellation, and closure state. |
+| `src/tidyfiles/operations/rename_executor.py` | Authorized scope binding, sequential dependency execution, journal checkpoints, and verified results. |
+| `src/tidyfiles/filesystem/windows_rename.py` | Handle-relative, non-overwriting Windows rename and creation-time preservation. |
+| `src/tidyfiles/filesystem/managed_trash.py` | Explicit Trash scope, centralized batch naming, transfer sequencing, and verified results. |
+| `src/tidyfiles/filesystem/windows_trash.py` | Handle-relative batch creation, exclusive cross-volume copy, metadata and content checks, and guarded source removal. |
+| `src/tidyfiles/filesystem/filesystem_paths.py` | Shared Windows system path and clutter-name exclusions. |
 
 The GUI imports selected files and recursively selected folders by reading
 metadata, without opening file contents. Import updates the shared collection
@@ -1035,12 +1043,16 @@ rechecks actual paths and identities. Post-verify and Auto-clean use the final
 paths from verified results. Collection reconciliation keeps stable entry IDs
 and invalidates media cells for paths and identities that changed.
 
-## Deferred maintainability review
+## Package organization review
 
-M6.1 is planned after M6 and before M7. It will review the implemented features
-and their dependencies, then make targeted changes where they reduce coupling
-or duplicated work. The review will preserve established behavior and may
-retain current module boundaries. [Milestone scope](PROGRESS.md#m61--targeted-maintainability-review)
+The source relocation preserved module responsibilities, dependency direction,
+and deferred imports. The static dependency graph has no eager import cycles.
+The desktop application remains in one module under `ui`.
+
+The root `storage.py` still resolves the portable application directory.
+Portable and Local AppData locations, media tool lookup, and the transaction
+and recovery record formats use the same rules as before the relocation.
+[Verification record](PROGRESS.md#m61--targeted-maintainability-review)
 
 ## Deferred public documentation and repository audit
 

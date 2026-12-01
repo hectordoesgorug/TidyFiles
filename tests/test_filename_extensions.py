@@ -1,13 +1,13 @@
 import pytest
 
-from tidyfiles.filename_evaluator import (
+from tidyfiles.filename.filename_evaluator import (
     FileEvaluationContext,
     FilenameEvaluationError,
     evaluate_batch,
     evaluate_format,
     resolve_extension,
 )
-from tidyfiles.filename_format import parse_format
+from tidyfiles.filename.filename_format import parse_format
 
 
 def _context(

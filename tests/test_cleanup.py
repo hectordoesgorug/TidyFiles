@@ -9,9 +9,10 @@ from uuid import uuid4
 import pytest
 from support import NO_CONSOLE
 
-import tidyfiles.cleanup as cleanup_module
+import tidyfiles.filesystem.cleanup as cleanup_module
 import tidyfiles.storage as storage
-from tidyfiles.cleanup import (
+from tidyfiles.collection.collection import ImportDiagnostic, ImportMode, WorkingCollection
+from tidyfiles.filesystem.cleanup import (
     AutoCleanRequest,
     AutoCleanService,
     CleanupStatus,
@@ -19,13 +20,12 @@ from tidyfiles.cleanup import (
     TemporaryArtifactCleaner,
     TrashClearService,
 )
-from tidyfiles.collection import ImportDiagnostic, ImportMode, WorkingCollection
-from tidyfiles.destination_observation import (
+from tidyfiles.operations.destination_observation import (
     WindowsPathObserver,
 )
-from tidyfiles.modifying_jobs import ModifyingJobCoordinator
-from tidyfiles.transaction_journal import JournalStore
-from tidyfiles.transaction_record import (
+from tidyfiles.operations.modifying_jobs import ModifyingJobCoordinator
+from tidyfiles.transactions.transaction_journal import JournalStore
+from tidyfiles.transactions.transaction_record import (
     EntryOutcome,
     EntryVerification,
     OperationType,

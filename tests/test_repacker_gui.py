@@ -16,11 +16,11 @@ from test_app import (
     _wait_for,
 )
 
-import tidyfiles.app as app_module
-import tidyfiles.media_tools as media_tools
-import tidyfiles.repack_executor as repack_module
+import tidyfiles.media.media_tools as media_tools
+import tidyfiles.operations.repack_executor as repack_module
+import tidyfiles.ui.app as app_module
 from tidyfiles.config import default_config, get_repacker_preferences, load_config
-from tidyfiles.transaction_journal import JournalStore
+from tidyfiles.transactions.transaction_journal import JournalStore
 
 
 @pytest.fixture

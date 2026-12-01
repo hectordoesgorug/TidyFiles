@@ -12,12 +12,8 @@ from PIL import Image, ImageDraw
 from pillow_heif import register_heif_opener
 from test_discovery import _complete
 
-import tidyfiles.perceptual_analysis as perceptual
-from tidyfiles.collection import FileSystemIdentitySnapshot, ImportMode, WorkingCollection
-from tidyfiles.config import DuplicatePreferences
-from tidyfiles.discovery import FilesystemDiscovery
-from tidyfiles.media_tools import MediaCancelled, MediaTool, MediaToolError, MediaTools
-from tidyfiles.perceptual_analysis import (
+import tidyfiles.analysis.perceptual_analysis as perceptual
+from tidyfiles.analysis.perceptual_analysis import (
     SAMPLE_PERCENTAGES,
     FrameSample,
     MediaKind,
@@ -27,6 +23,14 @@ from tidyfiles.perceptual_analysis import (
     perceptual_similarity,
     probable_groups,
 )
+from tidyfiles.collection.collection import (
+    FileSystemIdentitySnapshot,
+    ImportMode,
+    WorkingCollection,
+)
+from tidyfiles.collection.discovery import FilesystemDiscovery
+from tidyfiles.config import DuplicatePreferences
+from tidyfiles.media.media_tools import MediaCancelled, MediaTool, MediaToolError, MediaTools
 
 _SETTINGS = DuplicatePreferences(perceptual_enabled=True)
 

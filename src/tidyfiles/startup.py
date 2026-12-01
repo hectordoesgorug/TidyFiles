@@ -26,7 +26,7 @@ def _show_startup_error(message: str) -> None:
 
 
 def _launch_gui(config: dict[str, object], location: StorageLocation) -> None:
-    from tidyfiles.app import create_main_window
+    from tidyfiles.ui.app import create_main_window
 
     create_main_window(config, location.config_path, storage=location).mainloop()
 

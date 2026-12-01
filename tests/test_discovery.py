@@ -12,11 +12,11 @@ from types import SimpleNamespace
 import pytest
 from support import NO_CONSOLE
 
-import tidyfiles.discovery as discovery_module
-from tidyfiles.collection import (
+import tidyfiles.collection.discovery as discovery_module
+from tidyfiles.collection.collection import (
     WorkingCollection,
 )
-from tidyfiles.discovery import (
+from tidyfiles.collection.discovery import (
     DiscoveryDisposition,
     DiscoveryState,
     FilesystemDiscovery,

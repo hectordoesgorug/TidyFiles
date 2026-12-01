@@ -6,9 +6,9 @@ import pytest
 from PIL import Image
 from test_perceptual_analysis import _collection
 
-import tidyfiles.media_metadata as metadata
-from tidyfiles.media_metadata import UNAVAILABLE, MediaCells, MediaMetadataProbe
-from tidyfiles.media_tools import MediaTool, MediaToolError
+import tidyfiles.media.media_metadata as metadata
+from tidyfiles.media.media_metadata import UNAVAILABLE, MediaCells, MediaMetadataProbe
+from tidyfiles.media.media_tools import MediaTool, MediaToolError
 
 
 def _read(probe, entries, tool=None):

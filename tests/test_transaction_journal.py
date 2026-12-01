@@ -11,30 +11,34 @@ from uuid import uuid4
 
 import pytest
 
-import tidyfiles.transaction_journal as journal_module
-import tidyfiles.transaction_record as record_module
-from tidyfiles.collection import (
+import tidyfiles.transactions.transaction_journal as journal_module
+import tidyfiles.transactions.transaction_record as record_module
+from tidyfiles.collection.collection import (
     FileMetadataSnapshot,
     FileSystemIdentitySnapshot,
     ImportMode,
     WorkingCollection,
 )
-from tidyfiles.destination_observation import (
+from tidyfiles.filename.filename_integration import evaluate_collection
+from tidyfiles.operations.destination_observation import (
     PathObservation,
     PathOccupancy,
     WindowsObjectObservation,
     WindowsPathObserver,
 )
-from tidyfiles.execution_preflight import PreflightRequest, capture_review_plan, run_preflight
-from tidyfiles.filename_integration import evaluate_collection
-from tidyfiles.modifying_jobs import ModifyingJobCoordinator, ModifyingJobError
-from tidyfiles.recovery import RecoveryConflict, RecoveryGuard
-from tidyfiles.transaction_journal import (
+from tidyfiles.operations.execution_preflight import (
+    PreflightRequest,
+    capture_review_plan,
+    run_preflight,
+)
+from tidyfiles.operations.modifying_jobs import ModifyingJobCoordinator, ModifyingJobError
+from tidyfiles.transactions.recovery import RecoveryConflict, RecoveryGuard
+from tidyfiles.transactions.transaction_journal import (
     JournalError,
     JournalStore,
     RecoveryStatus,
 )
-from tidyfiles.transaction_record import (
+from tidyfiles.transactions.transaction_record import (
     EntryOutcome,
     EntryVerification,
     OperationType,

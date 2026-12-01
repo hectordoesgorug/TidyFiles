@@ -7,6 +7,8 @@ from pathlib import Path
 import pytest
 from support import NO_CONSOLE
 
+from tidyfiles.analysis.duplicate_analysis import HashAlgorithm
+from tidyfiles.collection.sorting import SortCriterion, SortDirection, SortPreferences
 from tidyfiles.config import (
     ConfigError,
     DuplicatePreferences,
@@ -24,9 +26,7 @@ from tidyfiles.config import (
     set_repacker_preferences,
     set_sorting_preferences,
 )
-from tidyfiles.duplicate_analysis import HashAlgorithm
-from tidyfiles.repacker import RepackerOptions, RepackerPreferences
-from tidyfiles.sorting import SortCriterion, SortDirection, SortPreferences
+from tidyfiles.media.repacker import RepackerOptions, RepackerPreferences
 
 
 def test_verification_settings_default_off_and_persist_independently(tmp_path):

@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import pytest
 
-from tidyfiles.filename_evaluator import FileEvaluationContext, evaluate_batch
-from tidyfiles.filename_format import parse_format
-from tidyfiles.filename_validation import (
+from tidyfiles.filename.filename_evaluator import FileEvaluationContext, evaluate_batch
+from tidyfiles.filename.filename_format import parse_format
+from tidyfiles.filename.filename_validation import (
     FilenameValidationError,
     sanitize_and_validate_filename,
 )

@@ -23,6 +23,15 @@ py -3.13 -m venv .venv
 The editable install includes the application and its runtime dependencies, as
 well as pytest and Ruff.
 
+## Source navigation
+
+The entry point, version, configuration, storage, logging, and instance guard
+are in the `src/tidyfiles` root. The main window is in
+`src/tidyfiles/ui/app.py`, and the working collection is in
+`src/tidyfiles/collection/collection.py`. Import implementations from their
+subpackages. The tests remain in `tests`.
+[Module locations and responsibilities](ARCHITECTURE.md#package-components)
+
 ## Launch and review the GUI
 
 ```powershell

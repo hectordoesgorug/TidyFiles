@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from tidyfiles.collection import (
+from tidyfiles.collection.collection import (
     CollectionError,
     FileMetadataSnapshot,
     FileSystemIdentitySnapshot,
@@ -15,7 +15,7 @@ from tidyfiles.collection import (
     WorkingCollection,
     normalize_windows_path,
 )
-from tidyfiles.sorting import SortCriterion, SortDirection, SortPreferences
+from tidyfiles.collection.sorting import SortCriterion, SortDirection, SortPreferences
 
 
 def test_windows_path_key_is_lexical_and_case_insensitive() -> None:

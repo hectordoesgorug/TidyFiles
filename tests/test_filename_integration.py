@@ -7,11 +7,12 @@ from types import SimpleNamespace
 
 import pytest
 
-import tidyfiles.filename_integration as integration
-from tidyfiles.collection import ImportMode, WorkingCollection
-from tidyfiles.filename_evaluator import EvaluationCancelledError, evaluate_batch
-from tidyfiles.filename_format import parse_format
-from tidyfiles.filename_integration import (
+import tidyfiles.filename.filename_integration as integration
+from tidyfiles.collection.collection import ImportMode, WorkingCollection
+from tidyfiles.collection.sorting import SortCriterion, SortDirection
+from tidyfiles.filename.filename_evaluator import EvaluationCancelledError, evaluate_batch
+from tidyfiles.filename.filename_format import parse_format
+from tidyfiles.filename.filename_integration import (
     DiagnosticKind,
     DirectoryCountCache,
     EvaluationMode,
@@ -23,7 +24,6 @@ from tidyfiles.filename_integration import (
     compare_candidate_filenames,
     evaluate_collection,
 )
-from tidyfiles.sorting import SortCriterion, SortDirection
 
 
 def _add_files(collection: WorkingCollection, paths: list[os.PathLike[str] | str]) -> None:

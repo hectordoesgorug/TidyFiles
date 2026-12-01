@@ -11,10 +11,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from tidyfiles.duplicate_analysis import HashAlgorithm
-from tidyfiles.filename_format import FORMAT_PRESETS, FilenameFormatParseError, parse_format
-from tidyfiles.repacker import REPACKER_OUTPUT_EXTENSIONS, RepackerOptions, RepackerPreferences
-from tidyfiles.sorting import SortCriterion, SortDirection, SortPreferences
+from tidyfiles.analysis.duplicate_analysis import HashAlgorithm
+from tidyfiles.collection.sorting import SortCriterion, SortDirection, SortPreferences
+from tidyfiles.filename.filename_format import (
+    FORMAT_PRESETS,
+    FilenameFormatParseError,
+    parse_format,
+)
+from tidyfiles.media.repacker import (
+    REPACKER_OUTPUT_EXTENSIONS,
+    RepackerOptions,
+    RepackerPreferences,
+)
 
 SCHEMA_VERSION = 1
 PERCEPTUAL_THRESHOLDS = (70, 80, 90, 100)

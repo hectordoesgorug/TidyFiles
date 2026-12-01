@@ -13,17 +13,17 @@ from uuid import UUID
 import pytest
 from support import NO_CONSOLE, create_test_window
 
-import tidyfiles.app as app_module
-from tidyfiles.app import _SORT_LABELS
-from tidyfiles.collection import (
+import tidyfiles.ui.app as app_module
+from tidyfiles.collection.collection import (
     FileMetadataSnapshot,
     ImportDiagnostic,
     ImportMode,
     OrderingMode,
 )
+from tidyfiles.collection.discovery import DiscoverySession
+from tidyfiles.collection.sorting import SortCriterion, SortDirection, SortPreferences, sort_entries
 from tidyfiles.config import ConfigError, load_config
-from tidyfiles.discovery import DiscoverySession
-from tidyfiles.sorting import SortCriterion, SortDirection, SortPreferences, sort_entries
+from tidyfiles.ui.app import _SORT_LABELS
 
 
 @pytest.fixture(scope="module")
@@ -31,7 +31,7 @@ def app_runtime(tmp_path_factory):
     config_path = tmp_path_factory.mktemp("collection-controls") / "config.json"
     local = config_path.parent / "local"
     local.mkdir()
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     journals = JournalStore(app_dir=config_path.parent / "app", local_app_data=local)
     with pytest.MonkeyPatch.context() as monkeypatch:
@@ -240,11 +240,11 @@ import sys
 import threading
 import time
 from pathlib import Path
-import tidyfiles.app as app_module
+import tidyfiles.ui.app as app_module
 from support import create_test_window
 from tidyfiles.config import load_config
-from tidyfiles.sorting import SortCriterion, SortDirection, SortPreferences
-from tidyfiles.transaction_journal import JournalStore
+from tidyfiles.collection.sorting import SortCriterion, SortDirection, SortPreferences
+from tidyfiles.transactions.transaction_journal import JournalStore
 
 path = Path(sys.argv[1])
 local = path.parent / "local"
@@ -978,10 +978,10 @@ def test_native_column_resizing_persists_across_updates_tabs_and_restart(
     script = """
 from pathlib import Path
 import sys
-import tidyfiles.app as app_module
+import tidyfiles.ui.app as app_module
 from support import create_test_window
 from tidyfiles.config import load_config
-from tidyfiles.transaction_journal import JournalStore
+from tidyfiles.transactions.transaction_journal import JournalStore
 path = Path(sys.argv[1])
 local = path.parent / 'local'
 local.mkdir(exist_ok=True)

@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from support import NO_CONSOLE
 
-import tidyfiles.media_tools as media
-from tidyfiles.media_tools import MediaCancelled, MediaToolError
+import tidyfiles.media.media_tools as media
+from tidyfiles.media.media_tools import MediaCancelled, MediaToolError
 
 
 @pytest.fixture

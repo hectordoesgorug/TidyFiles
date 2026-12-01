@@ -1,11 +1,11 @@
 import pytest
 
-from tidyfiles.filename_evaluator import (
+from tidyfiles.filename.filename_evaluator import (
     FileEvaluationContext,
     evaluate_batch,
     evaluate_format,
 )
-from tidyfiles.filename_format import parse_format
+from tidyfiles.filename.filename_format import parse_format
 
 
 def _file(

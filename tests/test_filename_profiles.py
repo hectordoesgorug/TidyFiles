@@ -9,7 +9,8 @@ from PIL import Image
 from support import create_test_window
 from test_app import _close_app, _run_gui_test_in_isolated_process, _wait_for
 
-import tidyfiles.app as app_module
+import tidyfiles.ui.app as app_module
+from tidyfiles.collection.discovery import DiscoverySession
 from tidyfiles.config import (
     ConfigError,
     FilenameProfile,
@@ -21,11 +22,10 @@ from tidyfiles.config import (
     save_config,
     set_repacker_preferences,
 )
-from tidyfiles.destination_planning import plan_destinations
-from tidyfiles.discovery import DiscoverySession
-from tidyfiles.filename_format import FORMAT_PRESETS
-from tidyfiles.repacker import RepackerOptions, RepackerPreferences
-from tidyfiles.transaction_journal import JournalStore
+from tidyfiles.filename.filename_format import FORMAT_PRESETS
+from tidyfiles.media.repacker import RepackerOptions, RepackerPreferences
+from tidyfiles.operations.destination_planning import plan_destinations
+from tidyfiles.transactions.transaction_journal import JournalStore
 
 _OPTIONS = RepackerPreferences(
     RepackerOptions(True, 2, "JPEG"),

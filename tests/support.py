@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
 if TYPE_CHECKING:
-    from tidyfiles.app import _ApplicationRoot
     from tidyfiles.storage import StorageLocation
+    from tidyfiles.ui.app import _ApplicationRoot
 
 NO_CONSOLE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -21,7 +21,7 @@ def create_test_window(
     mapped: bool = False,
     storage: StorageLocation | None = None,
 ) -> _ApplicationRoot:
-    from tidyfiles import app
+    from tidyfiles.ui import app
 
     if mapped:
         return app.create_main_window(config, config_path, storage=storage)

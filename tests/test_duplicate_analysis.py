@@ -8,20 +8,20 @@ from uuid import UUID
 
 import pytest
 
-import tidyfiles.duplicate_analysis as duplicate
-from tidyfiles.collection import (
-    FileMetadataSnapshot,
-    FileSystemIdentitySnapshot,
-    ImportMode,
-    WorkingCollection,
-)
-from tidyfiles.duplicate_analysis import (
+import tidyfiles.analysis.duplicate_analysis as duplicate
+from tidyfiles.analysis.duplicate_analysis import (
     DuplicateAnalysisStage,
     DuplicateAnalysisState,
     DuplicateAnalyzer,
     DuplicateGroup,
     DuplicateProgress,
     HashAlgorithm,
+)
+from tidyfiles.collection.collection import (
+    FileMetadataSnapshot,
+    FileSystemIdentitySnapshot,
+    ImportMode,
+    WorkingCollection,
 )
 
 

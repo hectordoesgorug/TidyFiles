@@ -6,10 +6,10 @@ import pytest
 from PIL import Image
 from test_perceptual_analysis import _collection
 
-import tidyfiles.verification as verification
-from tidyfiles.media_tools import MediaCancelled, MediaTool, MediaToolError
-from tidyfiles.verification import IntegrityVerifier
-from tidyfiles.verification import VerificationStatus as Status
+import tidyfiles.analysis.verification as verification
+from tidyfiles.analysis.verification import IntegrityVerifier
+from tidyfiles.analysis.verification import VerificationStatus as Status
+from tidyfiles.media.media_tools import MediaCancelled, MediaTool, MediaToolError
 
 
 def test_images_and_limited_readability_checks(tmp_path):

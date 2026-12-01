@@ -5,10 +5,10 @@ from uuid import UUID
 
 import pytest
 
-from tidyfiles import media_conversion, media_tools
-from tidyfiles.media_conversion import convert_audio, convert_video
-from tidyfiles.media_tools import MediaCancelled, MediaToolError
-from tidyfiles.repacker import ConversionStatus, RepackerOptions
+from tidyfiles.media import media_conversion, media_tools
+from tidyfiles.media.media_conversion import convert_audio, convert_video
+from tidyfiles.media.media_tools import MediaCancelled, MediaToolError
+from tidyfiles.media.repacker import ConversionStatus, RepackerOptions
 
 _MP4 = RepackerOptions(True, 4, "MP4")
 _MP3 = RepackerOptions(True, 4, "MP3")

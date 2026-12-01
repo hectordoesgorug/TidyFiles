@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from tidyfiles.config import default_config
-from tidyfiles.ui_preferences import (
+from tidyfiles.ui.ui_preferences import (
     DEFAULT_VISIBLE_COLUMNS,
     MODE_COLUMNS,
     MODES,

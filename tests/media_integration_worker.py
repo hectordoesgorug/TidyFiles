@@ -15,22 +15,22 @@ from repacker_acceptance_fixtures import build_fixtures
 from test_perceptual_analysis import _SETTINGS, _collection
 from test_repack_executor import _combined_preflight, _execute_combined
 
-import tidyfiles.media_tools as media
-from tidyfiles.config import default_config, get_repacker_preferences
-from tidyfiles.media_conversion import convert_audio, convert_video
-from tidyfiles.media_metadata import MediaCells, MediaMetadataProbe
-from tidyfiles.media_tools import MediaCancelled, MediaToolError
-from tidyfiles.modifying_jobs import ModifyingJobCoordinator
-from tidyfiles.perceptual_analysis import (
+import tidyfiles.media.media_tools as media
+from tidyfiles.analysis.perceptual_analysis import (
     SAMPLE_PERCENTAGES,
     PerceptualAnalyzer,
     perceptual_similarity,
 )
-from tidyfiles.repack_executor import RepackExecutor, RepackOutcome
-from tidyfiles.repacker import ConversionStatus, RepackerOptions
+from tidyfiles.analysis.verification import IntegrityVerifier, VerificationStatus
+from tidyfiles.config import default_config, get_repacker_preferences
+from tidyfiles.media.media_conversion import convert_audio, convert_video
+from tidyfiles.media.media_metadata import MediaCells, MediaMetadataProbe
+from tidyfiles.media.media_tools import MediaCancelled, MediaToolError
+from tidyfiles.media.repacker import ConversionStatus, RepackerOptions
+from tidyfiles.operations.modifying_jobs import ModifyingJobCoordinator
+from tidyfiles.operations.repack_executor import RepackExecutor, RepackOutcome
 from tidyfiles.storage import application_directory
-from tidyfiles.transaction_journal import JournalStore
-from tidyfiles.verification import IntegrityVerifier, VerificationStatus
+from tidyfiles.transactions.transaction_journal import JournalStore
 
 
 def test_acceptance_fixtures_run_video_only_and_include_corruption_evidence(local_tools, tmp_path):
@@ -192,7 +192,7 @@ def test_real_combined_batch_uses_final_names_and_retires_originals(local_tools,
 def test_strict_output_verifier_distinguishes_container_aliases(
     local_tools, tmp_path, muxer, suffix, target,
 ):
-    from tidyfiles.destination_observation import WindowsPathObserver
+    from tidyfiles.operations.destination_observation import WindowsPathObserver
 
     _, tools = local_tools
     assert tools.ffmpeg.path is not None

@@ -7,11 +7,11 @@ import customtkinter as ctk
 from test_app import _close_app, _descendants, _run_gui_test_in_isolated_process, _wait_for
 from test_desktop_controls import _desktop, _switch_mode
 
-import tidyfiles.app as app_module
-import tidyfiles.desktop_utilities as utilities
+import tidyfiles.ui.app as app_module
+import tidyfiles.ui.desktop_utilities as utilities
 from tidyfiles import __version__
-from tidyfiles.discovery import DiscoverySession, DiscoveryState
-from tidyfiles.transaction_record import OperationType
+from tidyfiles.collection.discovery import DiscoverySession, DiscoveryState
+from tidyfiles.transactions.transaction_record import OperationType
 
 _CONTROL = 0x0004
 _SHIFT = 0x0001

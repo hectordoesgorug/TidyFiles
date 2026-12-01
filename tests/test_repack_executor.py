@@ -11,29 +11,29 @@ from PIL import Image
 from test_discovery import _complete
 from test_perceptual_analysis import _collection
 
-import tidyfiles.repack_executor as execution
-import tidyfiles.transaction_journal as journals
-from tidyfiles.collection import WorkingCollection
+import tidyfiles.operations.repack_executor as execution
+import tidyfiles.transactions.transaction_journal as journals
+from tidyfiles.analysis.verification import IntegrityVerifier, VerificationStatus
+from tidyfiles.collection.collection import WorkingCollection
+from tidyfiles.collection.discovery import FilesystemDiscovery
 from tidyfiles.config import default_config, get_repacker_preferences
-from tidyfiles.destination_observation import WindowsPathObserver
-from tidyfiles.destination_planning import DestinationOptions
-from tidyfiles.discovery import FilesystemDiscovery
-from tidyfiles.execution_preflight import (
+from tidyfiles.filename.filename_integration import EvaluationSettings, evaluate_collection
+from tidyfiles.filesystem.windows_rename import BoundRename
+from tidyfiles.media.media_tools import MediaTool, MediaTools
+from tidyfiles.media.repacker import ConversionResult, ConversionStatus
+from tidyfiles.operations.destination_observation import WindowsPathObserver
+from tidyfiles.operations.destination_planning import DestinationOptions
+from tidyfiles.operations.execution_preflight import (
     PreflightRequest,
     PreflightState,
     capture_review_plan,
     run_preflight,
 )
-from tidyfiles.filename_integration import EvaluationSettings, evaluate_collection
-from tidyfiles.media_tools import MediaTool, MediaTools
-from tidyfiles.modifying_jobs import ModifyingJobCoordinator
-from tidyfiles.rename_executor import RenameExecutor, RenameScope, RenameState
-from tidyfiles.repack_executor import RepackExecutor, RepackOutcome
-from tidyfiles.repacker import ConversionResult, ConversionStatus
-from tidyfiles.transaction_journal import JournalStore, RecoveryStatus
-from tidyfiles.transaction_record import OperationType
-from tidyfiles.verification import IntegrityVerifier, VerificationStatus
-from tidyfiles.windows_rename import BoundRename
+from tidyfiles.operations.modifying_jobs import ModifyingJobCoordinator
+from tidyfiles.operations.rename_executor import RenameExecutor, RenameScope, RenameState
+from tidyfiles.operations.repack_executor import RepackExecutor, RepackOutcome
+from tidyfiles.transactions.transaction_journal import JournalStore, RecoveryStatus
+from tidyfiles.transactions.transaction_record import OperationType
 
 _DEFAULT = get_repacker_preferences(default_config())
 _PHOTO = replace(_DEFAULT, photo=replace(_DEFAULT.photo, enabled=True))

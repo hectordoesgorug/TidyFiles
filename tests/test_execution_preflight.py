@@ -8,35 +8,16 @@ from uuid import uuid4
 
 import pytest
 
-import tidyfiles.execution_preflight as preflight
-from tidyfiles.collection import (
+import tidyfiles.operations.execution_preflight as preflight
+from tidyfiles.collection.collection import (
     FileMetadataSnapshot,
     FileSystemIdentitySnapshot,
     ImportDiagnostic,
     ImportMode,
     WorkingCollection,
 )
-from tidyfiles.destination_observation import (
-    PathObservation,
-    PathOccupancy,
-    WindowsObjectObservation,
-    WindowsPathObserver,
-)
-from tidyfiles.destination_planning import (
-    DestinationOptions,
-    PathOperation,
-    PlanState,
-    plan_destinations,
-)
-from tidyfiles.discovery import DiscoveryState, FilesystemDiscovery
-from tidyfiles.execution_preflight import (
-    PreflightRequest,
-    PreflightStage,
-    PreflightState,
-    capture_review_plan,
-    run_preflight,
-)
-from tidyfiles.filename_integration import (
+from tidyfiles.collection.discovery import DiscoveryState, FilesystemDiscovery
+from tidyfiles.filename.filename_integration import (
     DiagnosticKind,
     DirectoryCountCache,
     EvaluationDiagnostic,
@@ -44,7 +25,26 @@ from tidyfiles.filename_integration import (
     EvaluationState,
     evaluate_collection,
 )
-from tidyfiles.preflight_service import PreflightService
+from tidyfiles.operations.destination_observation import (
+    PathObservation,
+    PathOccupancy,
+    WindowsObjectObservation,
+    WindowsPathObserver,
+)
+from tidyfiles.operations.destination_planning import (
+    DestinationOptions,
+    PathOperation,
+    PlanState,
+    plan_destinations,
+)
+from tidyfiles.operations.execution_preflight import (
+    PreflightRequest,
+    PreflightStage,
+    PreflightState,
+    capture_review_plan,
+    run_preflight,
+)
+from tidyfiles.operations.preflight_service import PreflightService
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="Windows preflight fixtures")
 

@@ -10,12 +10,12 @@ from uuid import UUID
 import pytest
 from support import create_test_window
 
-import tidyfiles.app as app_module
+import tidyfiles.ui.app as app_module
 from tidyfiles.config import default_config
-from tidyfiles.filename_evaluator import FileEvaluationContext, evaluate_batch
-from tidyfiles.filename_format import FORMAT_PRESETS, TokenKind, parse_format
-from tidyfiles.filename_integration import EvaluationProgress, EvaluationStage
-from tidyfiles.format_reference import (
+from tidyfiles.filename.filename_evaluator import FileEvaluationContext, evaluate_batch
+from tidyfiles.filename.filename_format import FORMAT_PRESETS, TokenKind, parse_format
+from tidyfiles.filename.filename_integration import EvaluationProgress, EvaluationStage
+from tidyfiles.ui.format_reference import (
     FORMAT_REFERENCE,
     TOKEN_GROUPS,
     TOKEN_TEMPLATES,
@@ -25,7 +25,7 @@ from tidyfiles.format_reference import (
 
 @pytest.fixture(scope="module")
 def runtime(tmp_path_factory):
-    from tidyfiles.transaction_journal import JournalStore
+    from tidyfiles.transactions.transaction_journal import JournalStore
 
     directory = tmp_path_factory.mktemp("filename-preview")
     (directory / "local").mkdir()

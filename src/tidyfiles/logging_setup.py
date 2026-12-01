@@ -10,8 +10,8 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import TextIO
 
-from tidyfiles.destination_observation import PathOccupancy, WindowsPathObserver
-from tidyfiles.windows_cleanup import remove_file
+from tidyfiles.filesystem.windows_cleanup import remove_file
+from tidyfiles.operations.destination_observation import PathOccupancy, WindowsPathObserver
 
 MAX_LOG_BYTES = 5 * 1024 * 1024
 LOG_BACKUP_COUNT = 3

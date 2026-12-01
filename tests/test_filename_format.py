@@ -2,7 +2,7 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from tidyfiles.filename_format import (
+from tidyfiles.filename.filename_format import (
     FilenameFormatParseError,
     LiteralSpan,
     ParsedFormat,

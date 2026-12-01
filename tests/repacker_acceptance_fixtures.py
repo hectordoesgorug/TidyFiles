@@ -7,8 +7,8 @@ from tempfile import mkdtemp
 
 from PIL import Image, ImageDraw
 
-from tidyfiles.image_support import ensure_heif_support
-from tidyfiles.media_tools import check_media_tools, run_media_command
+from tidyfiles.media.image_support import ensure_heif_support
+from tidyfiles.media.media_tools import check_media_tools, run_media_command
 
 _SIZE = (128, 96)
 

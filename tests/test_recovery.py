@@ -7,23 +7,23 @@ from uuid import uuid4
 
 import pytest
 
-import tidyfiles.recovery as recovery_module
-from tidyfiles.collection import FileSystemIdentitySnapshot
-from tidyfiles.destination_observation import (
+import tidyfiles.transactions.recovery as recovery_module
+from tidyfiles.collection.collection import FileSystemIdentitySnapshot
+from tidyfiles.operations.destination_observation import (
     PathObservation,
     PathOccupancy,
     WindowsObjectObservation,
     path_key,
 )
-from tidyfiles.recovery import RecoveryConflict, RecoveryGuard, RecoveryInspector
-from tidyfiles.transaction_journal import (
+from tidyfiles.transactions.recovery import RecoveryConflict, RecoveryGuard, RecoveryInspector
+from tidyfiles.transactions.transaction_journal import (
     JournalStore,
     RecoveryDiscovery,
     RecoveryLocation,
     RecoveryStatus,
     RecoveryTransaction,
 )
-from tidyfiles.transaction_record import (
+from tidyfiles.transactions.transaction_record import (
     TRASH_COPY_BEFORE_REMOVE,
     EntryOutcome,
     EntryVerification,

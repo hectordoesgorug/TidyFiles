@@ -7,12 +7,12 @@ from PIL import Image
 from support import create_test_window
 from test_app import _close_app, _descendants, _run_gui_test_in_isolated_process, _wait_for
 
-import tidyfiles.app as app_module
 import tidyfiles.logging_setup as logging_setup
+import tidyfiles.ui.app as app_module
 from tidyfiles.config import default_config, get_duplicate_preferences, load_config
 from tidyfiles.storage import StorageLocation
-from tidyfiles.transaction_journal import JournalStore
-from tidyfiles.ui_preferences import default_column_preferences
+from tidyfiles.transactions.transaction_journal import JournalStore
+from tidyfiles.ui.ui_preferences import default_column_preferences
 
 
 def _switch_mode(app, mode):

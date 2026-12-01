@@ -2,12 +2,12 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from tidyfiles.filename_evaluator import (
+from tidyfiles.filename.filename_evaluator import (
     FileEvaluationContext,
     FilenameEvaluationError,
     evaluate_format,
 )
-from tidyfiles.filename_format import parse_format
+from tidyfiles.filename.filename_format import parse_format
 
 
 @pytest.mark.parametrize(

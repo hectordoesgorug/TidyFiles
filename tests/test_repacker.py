@@ -3,9 +3,9 @@ from dataclasses import replace
 import pytest
 
 from tidyfiles.config import default_config, get_repacker_preferences
-from tidyfiles.filename_evaluator import FileEvaluationContext, evaluate_batch
-from tidyfiles.filename_format import parse_format
-from tidyfiles.repacker import RepackerOptions, RepackerPreferences, evaluate_repacking
+from tidyfiles.filename.filename_evaluator import FileEvaluationContext, evaluate_batch
+from tidyfiles.filename.filename_format import parse_format
+from tidyfiles.media.repacker import RepackerOptions, RepackerPreferences, evaluate_repacking
 
 _DEFAULTS = get_repacker_preferences(default_config())
 _ALL_ENABLED = RepackerPreferences(
