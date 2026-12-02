@@ -59,6 +59,7 @@ docstring. Import implementation modules directly from the paths below.
 | `src/tidyfiles/ui/profile_dialog.py` | Filename profile list, actions, and explicit format dropdown selection. |
 | `src/tidyfiles/ui/columns_dialog.py` | Mode-specific column checklist, Restore Defaults control, and dialog lifecycle. |
 | `src/tidyfiles/ui/recovery_dialog.py` | Recovery inspection details, transaction and path selection, action controls, and modal lifecycle. |
+| `src/tidyfiles/ui/settings_dialog.py` | Settings sections, control values and availability, typed action callbacks, and window lifecycle. |
 | `src/tidyfiles/ui/result_feedback.py` | Rename result summaries and shared Trash outcome classification. |
 | `src/tidyfiles/ui/app.py` | CustomTkinter main window, shared controls and collection-backed Treeview, mode-aware Settings, debounced filename previews and diagnostics, column customization, appearance, and window geometry preferences. |
 | `src/tidyfiles/collection/import_controller.py` | One active discovery session, Tk-thread result consumption, bounded incremental rendering, asynchronous final-order preparation, cancellation rollback, and shutdown coordination. |
@@ -231,8 +232,12 @@ applies them to the Treeview, and saves them through the existing configuration
 path. Reopening raises the existing window. A mode change or application
 shutdown closes it, and closing it clears the main window's reference.
 Window geometry is clamped to Tk's current virtual-screen bounds and rechecked
-after window configuration changes. The Settings window follows the current
-mode. Settings and the main window show the same Single Folder and Auto-clean
+after window configuration changes. The Settings dialog owns its controls and
+receives effective values and availability from the main window. The main
+window owns configuration, persistence and rollback, mode restrictions,
+profile application, and the media and logging workflows. Media workers
+continue when Settings closes, and status updates target the current dialog.
+Settings and the main window show the same Single Folder and Auto-clean
 values when available. Single Folder is session-only. Import settings and
 Deduplicate eligibility are captured when discovery starts and stay in effect
 through its review.

@@ -23,7 +23,7 @@ from tidyfiles.collection.collection import (
     ImportMode,
 )
 from tidyfiles.collection.discovery import DiscoverySession
-from tidyfiles.config import default_config, load_config
+from tidyfiles.config import default_config, get_auto_clear_trash_on_exit, load_config
 from tidyfiles.ui.app import _ApplicationRoot
 from tidyfiles.ui.result_feedback import rename_result_summary
 from tidyfiles.ui.ui_preferences import COLUMNS
@@ -1019,15 +1019,26 @@ def test_portable_media_settings_do_not_block_rename_and_refresh_after_import(
         assert app.media_tools is None
         assert fixture.exists()
         app.open_settings()
-        assert app._media_import_button is not None
-        assert app._media_import_button.cget("state") == "disabled"
+        settings = app.settings_window
+        assert settings is not None
+        assert settings._media_import_button is not None
+        assert settings._media_import_button.cget("state") == "disabled"
+        checking = app._media_future
+        settings.destroy()
+        assert app.settings_window is None and app._media_future is checking
+        assert settings._media_label is None and settings._media_import_button is None
         release.set()
         _wait_for(root, lambda: app._media_future is None)
-        assert app._media_label is not None
-        assert "Video perceptual hashing is unavailable" in app._media_label.cget("text")
+        app.open_settings()
+        settings = app.settings_window
+        assert settings is not None
+        _wait_for(root, lambda: app._media_future is None)
+        assert settings._media_import_button is not None
+        assert settings._media_label is not None
+        assert "Video perceptual hashing is unavailable" in settings._media_label.cget("text")
         assert app._process_ready()
 
-        options = app._duplicate_settings_widgets
+        options = settings._duplicate_settings_widgets
         assert options is not None
         duplicate, _, _, perceptual, threshold = options
         assert not perceptual.get() and threshold.cget("state") == "disabled"
@@ -1041,29 +1052,45 @@ def test_portable_media_settings_do_not_block_rename_and_refresh_after_import(
         assert not saved.enabled and saved.perceptual_enabled and saved.perceptual_threshold == 90
 
         monkeypatch.setattr(app_module.filedialog, "askdirectory", lambda **_: "")
-        app._media_import_button.invoke()
+        settings._media_import_button.invoke()
         assert not tuple(root_dir.glob("*.exe"))
         monkeypatch.setattr(app_module.filedialog, "askdirectory", lambda **_: str(source))
         monkeypatch.setattr(
             app_module.messagebox, "askyesno", decline,
         )
-        app._media_import_button.invoke()
+        settings._media_import_button.invoke()
         _wait_for(root, lambda: app._media_future is None)
         assert app.media_tools is not None and app.media_tools.video_ready
-        assert "ffmpeg.exe: 9.1" in app._media_label.cget("text")
-        assert "ffprobe.exe: 9.1" in app._media_label.cget("text")
+        assert "ffmpeg.exe: 9.1" in settings._media_label.cget("text")
+        assert "ffprobe.exe: 9.1" in settings._media_label.cget("text")
         assert not approvals
         assert sorted(path.name for path in root_dir.glob("*.exe")) == ["ffmpeg.exe", "ffprobe.exe"]
         assert all((source / name).exists() for name in ("ffmpeg.exe", "ffprobe.exe", "ffplay.exe"))
         (source / "ffmpeg.exe").write_bytes(b"10.0 fixture")
-        app._media_import_button.invoke()
+        settings._media_import_button.invoke()
         assert approvals == ["Replace portable media tools?"]
         assert (root_dir / "ffmpeg.exe").read_bytes() == b"9.1 fixture"
 
         monkeypatch.setattr(app_module.messagebox, "askyesno", lambda *_args, **_kwargs: True)
-        app._media_import_button.invoke()
+
+        def delayed_import(*args, **kwargs):
+            assert release.wait(10)
+            return media.import_media_tools(*args, **kwargs)
+
+        monkeypatch.setattr(app_module, "import_media_tools", delayed_import)
+        release.clear()
+        settings._media_import_button.invoke()
+        importing = app._media_future
+        assert importing is not None and app._media_importing
+        settings.destroy()
+        assert app.settings_window is None and app._media_future is importing
+        release.set()
         _wait_for(root, lambda: app._media_future is None)
-        assert "ffmpeg.exe: 10.0" in app._media_label.cget("text")
+        app.open_settings()
+        settings = app.settings_window
+        assert settings is not None and settings._media_label is not None
+        _wait_for(root, lambda: app._media_future is None)
+        assert "ffmpeg.exe: 10.0" in settings._media_label.cget("text")
     finally:
         release.set()
         _wait_for(root, lambda: app._media_future is None)
@@ -1792,7 +1819,9 @@ def test_manual_trash_clear_requires_confirmation_and_auto_clear_defaults_off(
     try:
         root.update()
         app.open_settings()
-        switch = app.auto_clear_trash_switch
+        dialog = app.settings_window
+        assert dialog is not None
+        switch = dialog.auto_clear_trash_switch
         assert switch is not None and not switch.get()
 
         app.clear_trash()
@@ -1803,6 +1832,15 @@ def test_manual_trash_clear_requires_confirmation_and_auto_clear_defaults_off(
         _wait_for(root, lambda: app._processing_phase == "idle" and service.clear_calls)
         assert len(service.clear_calls) == 1
         assert service.clear_calls[0]["confirmed"] is service.inspection
+
+        def confirm_after_close(*_args, **_kwargs):
+            dialog.destroy()
+            return True
+
+        monkeypatch.setattr(app_module.messagebox, "askyesno", confirm_after_close)
+        switch.toggle()
+        assert app.settings_window is None
+        assert not get_auto_clear_trash_on_exit(app.config)
     finally:
         _close_app(app, root)
         assert len(service.clear_calls) == 1
@@ -1905,15 +1943,15 @@ def test_auto_clear_trash_exit_silently_handles_empty_and_cleared_trash(
             root.update()
             dialog = app.settings_window
             assert dialog is not None
-            switch = app.auto_clear_trash_switch
+            switch = app.settings_window.auto_clear_trash_switch
             assert switch is not None
             switch.toggle()
             assert app.config["global_settings"]["auto_clear_trash_on_exit"]
             dialog.destroy()
             root.update()
             assert app.settings_window is None
-            assert app.appearance_choice is None
-            assert app.auto_clear_trash_switch is None
+            assert dialog.appearance_choice is None
+            assert dialog.auto_clear_trash_switch is None
 
         app.close()
         _wait_for(root, lambda: app._closing)
@@ -2474,11 +2512,33 @@ def test_settings_opens_repeatedly_after_switching_light_and_dark(tmp_path, monk
             dialog.destroy()
             root.update()
             assert app.settings_window is None
-            assert app.appearance_choice is None
-            assert app.auto_clear_trash_switch is None
+            assert dialog.appearance_choice is None
+            assert dialog.auto_clear_trash_switch is None
             previous_dialog = dialog
+        app.open_settings()
+        dialog = app.settings_window
+        assert dialog is not None and dialog.appearance_choice is not None
+        appearance = next(
+            widget for widget in _descendants(dialog)
+            if isinstance(widget, ctk.CTkOptionMenu)
+            and widget.cget("values") == ["System", "Light", "Dark"]
+        )
+
+        def deny_save(*_args):
+            raise app_module.ConfigError("simulated appearance save failure")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(app_module, "save_config", deny_save)
+            patch.setattr(app_module.messagebox, "showerror", lambda *_args, **_kwargs: None)
+            appearance._dropdown_callback("Dark")
+            assert app.appearance_mode == "Light"
+            assert dialog.appearance_choice.get() == "Light"
+            assert load_config(tmp_path / "config.json")["global_settings"]["appearance_mode"] == (
+                "Light"
+            )
     finally:
         _close_app(app, root)
+    assert app.settings_window is None
 
 
 def test_empty_managed_trash_states_show_message_without_clearing(tmp_path, monkeypatch):

@@ -53,7 +53,7 @@ acceptance passed on December 1, 2026. [Filename engine audit](FILENAME_ENGINE_C
 | M6-A | Implemented | Shared controls, mode-aware Settings, tooltips, and application log management. Manual acceptance deferred to M6-E. |
 | M6-B | Implemented | Filename profile management, atomic persistence, and Bulk Rename dropdown integration. Manual acceptance deferred to M6-E. |
 | M6-C | Implemented | Keyboard shortcuts and About. Manual acceptance deferred to M6-E. |
-| M6.1 | In progress | Source relocation, result feedback extraction, and Columns dialog extraction passed local and hosted Windows verification. Recovery dialog extraction passed local Windows verification. |
+| M6.1 | In progress | Source relocation, result feedback, Columns dialog, and Recovery dialog passed local and hosted Windows verification. Settings dialog extraction passed local Windows verification. |
 | M6.2 | Planned | Final documentation and repository audit after M6.1 and before M7. Required before the first stable v1.0.0 release. |
 | M7 | Planned | End-to-end integration, packaging, release readiness, and coverage closure. |
 
@@ -1576,7 +1576,28 @@ coverage for stale actions, protected and mixed selections, confirmation
 cancellation and rechecks, and Explorer fallback and launch failure. Ruff,
 compileall, pip check, Git whitespace checks, and local documentation link
 and anchor checks passed. The opt-in real-media suite was outside the scope
-of the presentation extraction. Hosted Windows CI for the Recovery dialog
+of the presentation extraction. Hosted Windows CI for Recovery dialog commit
+`5eb94941002e359e10998b45a86c8c63fbe0e02d` passed Ruff and 1,027 tests
+in 375.28 seconds.
+[Passing Recovery dialog job](https://github.com/hectordoesgorug/TidyFiles/actions/runs/46775096903/job/143098362735)
+
+### Settings dialog extraction
+
+`ui/settings_dialog.py` owns all six Settings sections, their controls, and
+the window lifecycle. The main window supplies effective values and control
+availability, keeps configuration and save rollback, applies filename
+profiles, and coordinates media tools and logs. Closed-dialog callbacks are
+ignored. Media detection and import can finish while Settings is closed.
+
+On December 2, 2026, the focused Windows suite passed 142 tests in 129.25
+seconds. The full Windows suite on Python 3.13.17 passed 1,027 tests in
+372.74 seconds, with zero failures or skips. All 1,027 default test IDs and
+44 worker IDs matched the baseline in order. Existing desktop tests gained
+coverage for disabled and stale callbacks, confirmation during closure,
+appearance save rollback, and media work completing while Settings is closed.
+Ruff, compileall, pip check, Git whitespace checks, and documentation link
+and anchor checks passed. Media-tool and conversion workflows retained their
+existing implementation. Hosted Windows CI for the Settings dialog
 extraction is pending.
 
 ## M6.2 — Final documentation and repository audit

@@ -23,7 +23,7 @@ from uuid import UUID
 
 import customtkinter as ctk
 
-from tidyfiles.analysis.duplicate_analysis import DuplicateAnalyzer, HashAlgorithm
+from tidyfiles.analysis.duplicate_analysis import DuplicateAnalyzer
 from tidyfiles.analysis.perceptual_analysis import (
     MediaKind,
     PerceptualAnalyzer,
@@ -56,7 +56,6 @@ from tidyfiles.collection.discovery import (
 from tidyfiles.collection.import_controller import ImportController, VerifyImport
 from tidyfiles.collection.sorting import SortCriterion, SortDirection, SortPreferences
 from tidyfiles.config import (
-    PERCEPTUAL_THRESHOLDS,
     ConfigError,
     DuplicatePreferences,
     FilenameProfile,
@@ -112,9 +111,6 @@ from tidyfiles.media.media_tools import (
     plan_media_import,
 )
 from tidyfiles.media.repacker import (
-    REPACKER_OUTPUT_EXTENSIONS,
-    RepackerOptions,
-    RepackerPreferences,
     evaluate_repacking,
 )
 from tidyfiles.operations.destination_observation import PathObservation, WindowsPathObserver
@@ -160,6 +156,7 @@ from tidyfiles.ui.probable_dialog import ProbableDuplicatesDialog
 from tidyfiles.ui.profile_dialog import FilenameFormatComboBox, ProfilesDialog
 from tidyfiles.ui.recovery_dialog import RecoveryDialog
 from tidyfiles.ui.result_feedback import classify_trash_result, rename_result_summary
+from tidyfiles.ui.settings_dialog import SettingsDialog
 from tidyfiles.ui.ui_preferences import (
     COLUMN_BY_ID,
     COLUMNS,
@@ -345,7 +342,6 @@ class _MainWindow:
         self._log_viewer: LogViewer | None = None
         self._about_dialog: AboutDialog | None = None
         self._single_folder = False
-        self._processing_switches: dict[str, ctk.CTkSwitch] = {}
         self.appearance_mode = get_appearance_mode(self.config)
         ctk.set_appearance_mode(self.appearance_mode)
 
@@ -414,24 +410,13 @@ class _MainWindow:
         self._geometry_after: str | None = None
         self._appearance_after: str | None = None
         self._resize_started = False
-        self.settings_window: ctk.CTkToplevel | None = None
-        self.appearance_choice: tk.StringVar | None = None
-        self.auto_clear_trash_switch: ctk.CTkSwitch | None = None
-        self._duplicate_settings_widgets: tuple[
-            ctk.CTkSwitch, ctk.CTkOptionMenu, ctk.CTkOptionMenu,
-            ctk.CTkSwitch, ctk.CTkOptionMenu,
-        ] | None = None
-        self._repacker_widgets: list[
-            tuple[ctk.CTkSwitch, ctk.CTkOptionMenu, ctk.CTkOptionMenu]
-        ] = []
+        self.settings_window: SettingsDialog | None = None
         self.media_tools: MediaTools | None = None
         self._media_future: Future[tuple[MediaTools, str | None]] | None = None
         self._media_after: str | None = None
         self._media_cancel = threading.Event()
         self._media_importing = False
         self._media_notice: str | None = None
-        self._media_label: ctk.CTkLabel | None = None
-        self._media_import_button: ctk.CTkButton | None = None
         self._entries_by_id: dict[UUID, CollectionEntry] = {}
         self._display_order: list[UUID] = []
         self._display_positions: dict[UUID, int] = {}
@@ -944,8 +929,10 @@ class _MainWindow:
         ))
 
     def _add_mode_tooltip(self, widget: ctk.CTkBaseClass, text: str, feature: str) -> None:
-        add_tooltip(widget, lambda: text if self._mode_allows(feature)
-                    else f"Unavailable in {self.active_mode}.")
+        add_tooltip(widget, lambda: self._mode_tooltip(text, feature))
+
+    def _mode_tooltip(self, text: str, feature: str) -> str:
+        return text if self._mode_allows(feature) else f"Unavailable in {self.active_mode}."
 
     def _apply_mode(self, mode: str) -> None:
         self.active_mode = mode
@@ -1144,55 +1131,69 @@ class _MainWindow:
             "Update": "Profile updated.", "Delete": "Profile deleted.",
         }[action])
 
-    def _on_destination_option_changed(self, switch: ctk.CTkSwitch | None = None) -> None:
+    def _change_processing_setting(self, key: str, enabled: bool) -> None:
+        if key == "single_folder":
+            self._on_destination_option_changed(enabled)
+        elif key == "auto_clean":
+            self._on_auto_clean_changed(enabled)
+        elif key in {"pre_verify", "post_verify"}:
+            self._save_verification_setting(key, enabled)
+
+    def _on_destination_option_changed(self, enabled: bool | None = None) -> None:
         if self._mode_allows("single_folder") and not self._settings_locked():
-            self._single_folder = bool((switch or self.single_folder_switch).get())
+            self._single_folder = (
+                bool(self.single_folder_switch.get()) if enabled is None else enabled
+            )
         self._update_control_states()
 
-    def _on_auto_clean_changed(self, switch: ctk.CTkSwitch | None = None) -> None:
+    def _on_auto_clean_changed(self, enabled: bool | None = None) -> None:
         if not self._mode_allows("auto_clean") or self._settings_locked():
             self._sync_processing_switches()
             return
-        switch = switch or self.auto_clean_switch
-        enabled = bool(switch.get())
+        dialog = self.settings_window if enabled is not None else None
+        if enabled is None:
+            enabled = bool(self.auto_clean_switch.get())
         previous = get_auto_clean_enabled(self.config)
-        if enabled and not previous and not messagebox.askyesno(
-            "Enable Auto-clean?",
-            f"{_AUTO_CLEAN_DISCLOSURE}\n\nEnable this setting?",
-            parent=switch.winfo_toplevel(),
-        ):
-            enabled = previous
-        else:
-            set_auto_clean_enabled(self.config, enabled)
-            self._save_preferences()
-            if self.config_path is not None and self._last_save_error is not None:
-                set_auto_clean_enabled(self.config, previous)
-                enabled = previous
+        if enabled and not previous:
+            confirmed = messagebox.askyesno(
+                "Enable Auto-clean?",
+                f"{_AUTO_CLEAN_DISCLOSURE}\n\nEnable this setting?",
+                parent=dialog or self.root,
+            )
+            if (not confirmed or (dialog is not None and dialog is not self.settings_window)
+                    or not self._mode_allows("auto_clean") or self._settings_locked()):
+                self._sync_processing_switches()
+                return
+        set_auto_clean_enabled(self.config, enabled)
+        self._save_preferences()
+        if self.config_path is not None and self._last_save_error is not None:
+            set_auto_clean_enabled(self.config, previous)
         self._sync_processing_switches()
 
-    def _on_auto_clear_trash_changed(self) -> None:
-        switch = self._live_trash_switch()
-        if switch is None or self._settings_locked():
+    def _on_auto_clear_trash_changed(self, enabled: bool) -> None:
+        dialog = self.settings_window
+        if dialog is None:
             return
-        enabled = bool(switch.get())
+        if self._settings_locked():
+            self._show_auto_clear_trash()
+            return
         previous = get_auto_clear_trash_on_exit(self.config)
-        if enabled and not previous and not messagebox.askyesno(
-            "Enable Auto-Clear Trash?",
-            "Recognized batches in the managed Trash folder will be permanently cleared "
-            "after each normal application exit. Recovery-dependent files and unknown "
-            "content are preserved. Enable this setting?",
-            parent=self.settings_window or self.root,
-        ):
-            switch.deselect()
-            return
+        if enabled and not previous:
+            confirmed = messagebox.askyesno(
+                "Enable Auto-Clear Trash?",
+                "Recognized batches in the managed Trash folder will be permanently cleared "
+                "after each normal application exit. Recovery-dependent files and unknown "
+                "content are preserved. Enable this setting?",
+                parent=dialog,
+            )
+            if not confirmed or dialog is not self.settings_window or self._settings_locked():
+                self._show_auto_clear_trash()
+                return
         set_auto_clear_trash_on_exit(self.config, enabled)
         self._save_preferences()
         if self.config_path is not None and self._last_save_error is not None:
             set_auto_clear_trash_on_exit(self.config, previous)
-            if previous:
-                switch.select()
-            else:
-                switch.deselect()
+        self._show_auto_clear_trash()
 
     def _show_insert_token_menu(self) -> None:
         if not self._mode_allows("rename") or self._settings_locked():
@@ -4964,210 +4965,45 @@ class _MainWindow:
     def open_settings(self) -> None:
         if self._settings_locked():
             return
-        if self.settings_window is not None and self._show_settings_window(
-            self.settings_window
-        ):
-            return
-        dialog = ctk.CTkToplevel(self.root)
+        if self.settings_window is not None:
+            if self.settings_window.activate():
+                return
+            self.settings_window.destroy()
+        dialog = SettingsDialog(self.root, on_close=self._on_settings_closed)
         self.settings_window = dialog
-        dialog.bind(
-            "<Destroy>",
-            lambda event, window=dialog: self._on_settings_window_destroy(event, window),
-            add="+",
-        )
-        dialog.title("Settings")
-        dialog.geometry("710x650")
-        dialog.minsize(590, 340)
-        dialog.transient(self.root)
-        dialog.grid_columnconfigure(0, weight=1)
-        dialog.grid_rowconfigure(0, weight=1)
-        content = ctk.CTkScrollableFrame(dialog)
-        content.grid(row=0, column=0, sticky="nsew", padx=12, pady=(12, 5))
-        ctk.CTkButton(dialog, text="Done", width=85, command=dialog.destroy).grid(
-            row=1, column=0, sticky="e", padx=13, pady=(4, 11)
+
+        dialog.add_processing_options(
+            auto_clean_description=_AUTO_CLEAN_DISCLOSURE,
+            mode=lambda: self.active_mode,
+            mode_tooltip=self._mode_tooltip,
+            on_duplicate_changed=self._save_duplicate_settings,
+            on_processing_changed=self._change_processing_setting,
         )
 
-        def section(title: str) -> ctk.CTkFrame:
-            frame = ctk.CTkFrame(content)
-            frame.pack(fill="x", padx=4, pady=(2, 9), ipadx=6, ipady=5)
-            ctk.CTkLabel(
-                frame, text=title, anchor="w", font=ctk.CTkFont(size=15, weight="bold"),
-            ).pack(fill="x", padx=10, pady=(4, 5))
-            return frame
+        dialog.add_repacker_options(
+            mode_tooltip=self._mode_tooltip,
+            on_changed=self._save_repacker_settings,
+        )
 
-        def note(parent: ctk.CTkFrame, text: str) -> None:
-            ctk.CTkLabel(parent, text=text, justify="left", anchor="w", wraplength=475).pack(
-                fill="x", padx=10, pady=(0, 6)
-            )
+        dialog.add_trash_and_appearance(
+            self.appearance_mode,
+            on_trash_changed=self._on_auto_clear_trash_changed,
+            on_appearance_changed=self._set_appearance_mode,
+        )
 
-        processing = ctk.CTkFrame(section("Processing Options"), fg_color="transparent")
-        processing.pack(fill="x", padx=10)
-        processing.grid_columnconfigure(2, weight=1)
-
-        def processing_row(
-            row: int, widget: ctk.CTkBaseClass, description: str, label: str = ""
-        ) -> None:
-            if label:
-                ctk.CTkLabel(processing, text=label).grid(row=row, column=0, sticky="w")
-            widget.grid(
-                row=row, column=1 if label else 0, columnspan=1 if label else 2,
-                sticky="w", padx=(8 if label else 0, 0), pady=3,
-            )
-            ctk.CTkLabel(
-                processing, text=description, anchor="w", justify="left", wraplength=250,
-            ).grid(row=row, column=2, sticky="ew", padx=(14, 0), pady=3)
-
-        enabled = ctk.CTkSwitch(
-            processing, text="Duplicate Checker", command=self._save_duplicate_settings,
-        )
-        algorithm = ctk.CTkOptionMenu(
-            processing, values=["xxHash128", "xxHash64"], width=105,
-            command=self._save_duplicate_settings,
-        )
-        workers = ctk.CTkOptionMenu(
-            processing, values=[str(number) for number in range(1, 11)], width=72,
-            command=self._save_duplicate_settings,
-        )
-        perceptual = ctk.CTkSwitch(
-            processing, text="Perceptual Hashing", command=self._save_duplicate_settings,
-        )
-        threshold = ctk.CTkOptionMenu(
-            processing, values=[f"{value}%" for value in PERCEPTUAL_THRESHOLDS], width=72,
-            command=self._save_duplicate_settings,
-        )
-        self._duplicate_settings_widgets = enabled, algorithm, workers, perceptual, threshold
-        for row, (widget, label, description) in enumerate((
-            (enabled, "", "Detect identical files during import."),
-            (algorithm, "Hash Algorithm", "Select the exact duplicate hashing algorithm."),
-            (workers, "Hash Workers", "Set the number of parallel hashing workers."),
-            (perceptual, "", "Detect visually similar photos and videos."),
-            (threshold, "Similarity Threshold", "Higher values require closer visual similarity."),
-        )):
-            processing_row(row, widget, description, label)
-            if widget is not enabled:
-                self._add_mode_tooltip(widget, description, "duplicates")
-        add_tooltip(enabled, lambda: {
-            "Bulk Rename": "Detect identical files during import.",
-            "Duplicate Finder": "Duplicate checking is always on in Duplicate Finder.",
-            "Repacker": "Duplicate checking is off for imports started in Repacker.",
-        }[self.active_mode])
-
-        for row, (key, label, description, feature) in enumerate((
-            ("pre_verify", "Pre-verify", "Check file integrity during import.", "verify"),
-            ("post_verify", "Post-verify", "Check file integrity after processing.", "verify"),
-            ("single_folder", "Single Folder", "Flatten files within each import root.",
-             "single_folder"),
-            ("auto_clean", "Auto-clean", _AUTO_CLEAN_DISCLOSURE, "auto_clean"),
-            ("counter", "Counter", "Sequence validation is not yet implemented.", "counter"),
-        ), 5):
-            switch = ctk.CTkSwitch(processing, text=label)
-            self._processing_switches[key] = switch
-            if key == "single_folder":
-                switch.configure(command=lambda switch=switch:
-                                 self._on_destination_option_changed(switch))
-            elif key == "auto_clean":
-                switch.configure(command=lambda switch=switch: self._on_auto_clean_changed(switch))
-            elif key != "counter":
-                switch.configure(command=lambda key=key, switch=switch:
-                                 self._save_verification_setting(key, switch))
-            processing_row(row, switch, description)
-            if key == "counter":
-                add_tooltip(switch, description)
-            else:
-                self._add_mode_tooltip(switch, description, feature)
-
-        repacker = section("Repacker")
-        note(repacker, "Enabled categories convert eligible media to the selected output format.")
-        repack_options = ctk.CTkFrame(repacker, fg_color="transparent")
-        repack_options.pack(fill="x", padx=10)
-        ctk.CTkLabel(repack_options, text="Workers").grid(row=0, column=1, sticky="w")
-        ctk.CTkLabel(repack_options, text="Output Format").grid(row=0, column=2, sticky="w")
-        for row, (category, formats) in enumerate(REPACKER_OUTPUT_EXTENSIONS.items(), 1):
-            enabled = ctk.CTkSwitch(
-                repack_options, text=category.title(), command=self._save_repacker_settings,
-            )
-            enabled.grid(row=row, column=0, sticky="w", pady=3)
-            workers = ctk.CTkOptionMenu(
-                repack_options, values=[str(count) for count in range(1, 9)], width=72,
-                command=self._save_repacker_settings,
-            )
-            workers.grid(row=row, column=1, sticky="w", padx=(0, 10))
-            output = ctk.CTkOptionMenu(
-                repack_options, values=list(formats), width=105,
-                command=self._save_repacker_settings,
-            )
-            output.grid(row=row, column=2, sticky="w")
-            self._repacker_widgets.append((enabled, workers, output))
-            for widget, description in (
-                (enabled, f"Convert eligible {category} files."),
-                (workers, f"Set the number of parallel {category} conversion workers."),
-                (output, f"Choose the {category} output format."),
-            ):
-                self._add_mode_tooltip(widget, description, "repack")
-
-        trash = section("Trash Options")
-        self.auto_clear_trash_switch = ctk.CTkSwitch(
-            trash, text="Auto-Clear Trash on normal exit", onvalue=True, offvalue=False,
-            command=self._on_auto_clear_trash_changed,
-        )
-        self.auto_clear_trash_switch.pack(anchor="w", padx=10, pady=(2, 4))
-        trash_description = (
-            "Permanently clear recognized managed Trash batches after a normal exit. "
-            "Recovery-dependent files and unknown content are preserved."
-        )
-        note(trash, trash_description)
-        add_tooltip(self.auto_clear_trash_switch, trash_description)
-        if get_auto_clear_trash_on_exit(self.config):
-            self.auto_clear_trash_switch.select()
-
-        appearance = section("Appearance")
-        note(appearance, "Choose Light or Dark, or follow the Windows appearance setting.")
-        self.appearance_choice = tk.StringVar(master=dialog, value=self.appearance_mode)
-        choice = ctk.CTkOptionMenu(
-            appearance, variable=self.appearance_choice, values=["System", "Light", "Dark"],
-            command=self._set_appearance_mode,
-        )
-        choice.pack(anchor="w", padx=10, pady=(0, 4))
-        add_tooltip(choice, "Apply and save the selected appearance immediately.")
-
-        media = section("Media Tools")
-        note(media, f"Portable tool location: {application_directory() or 'Unavailable'}")
-        self._media_label = ctk.CTkLabel(media, anchor="w", justify="left", wraplength=475)
-        self._media_label.pack(fill="x", padx=10, pady=(0, 6))
-        self._media_import_button = ctk.CTkButton(
-            media, text="Locate and Import", command=self._locate_media_tools
-        )
-        self._media_import_button.pack(anchor="w", padx=10, pady=(0, 4))
-        add_tooltip(
-            self._media_import_button, "Import an existing portable FFmpeg and FFprobe pair."
-        )
+        dialog.add_media_tools(application_directory(), on_locate=self._locate_media_tools)
         self._check_portable_media()
         self._show_media_status()
 
-        storage = section("Application Storage and Logs")
-        location = self.storage
-        if location is None:
-            note(storage, f"Configuration: {self.config_path or 'Unavailable'}\nLogs: Unavailable")
-        else:
-            kind = "Local AppData fallback" if location.used_fallback else "Portable"
-            note(storage, f"{kind} storage\nConfiguration: {location.config_path}\n"
-                          f"Logs: {location.log_path}")
-        log_buttons = ctk.CTkFrame(storage, fg_color="transparent")
-        log_buttons.pack(fill="x", padx=10)
-        for label, action, description in (
-            ("View Logs", self._view_logs, "View current and archived application logs."),
-            ("Clear Logs", self._clear_logs, "Clear application logs after confirmation."),
-        ):
-            button = ctk.CTkButton(
-                log_buttons, text=label, width=100, command=action,
-                state="normal" if location is not None else "disabled",
-            )
-            button.pack(side="left", padx=(0, 8))
-            add_tooltip(button, description)
-
+        dialog.add_storage_and_logs(
+            self.storage,
+            self.config_path,
+            on_view_logs=self._view_logs,
+            on_clear_logs=self._clear_logs,
+        )
         self._sync_processing_switches()
         self._refresh_mode_settings()
-        self._show_settings_window(dialog)
+        dialog.activate()
 
     def _view_logs(self) -> None:
         if self.storage is None or self.settings_window is None:
@@ -5212,49 +5048,47 @@ class _MainWindow:
         ):
             allowed = self._mode_allows(feature)
             state = "normal" if allowed and not self._settings_locked() else "disabled"
-            for switch in (main, self._processing_switches.get(key)):
-                if switch is not None:
-                    if bool(switch.get()) != bool(allowed and saved):
-                        switch.select() if allowed and saved else switch.deselect()
-                    if switch.cget("state") != state:
-                        switch.configure(state=state)
-        counter = self._processing_switches.get("counter")
-        if counter is not None:
-            counter.configure(state="disabled")
+            value = bool(allowed and saved)
+            if main is not None:
+                if bool(main.get()) != value:
+                    main.select() if value else main.deselect()
+                if main.cget("state") != state:
+                    main.configure(state=state)
+            if self.settings_window is not None:
+                self.settings_window.show_processing_switch(key, value, state)
 
     def _refresh_mode_settings(self) -> None:
         self._show_duplicate_settings()
         self._show_repacker_settings()
         self._show_media_status()
-        if (switch := self._live_trash_switch()) is not None:
-            switch.configure(state="disabled" if self._settings_locked() else "normal")
+        self._show_auto_clear_trash()
+
+    def _show_auto_clear_trash(self) -> None:
+        if self.settings_window is not None:
+            self.settings_window.show_auto_clear_trash(
+                get_auto_clear_trash_on_exit(self.config),
+                "disabled" if self._settings_locked() else "normal",
+            )
 
     def _show_repacker_settings(self) -> None:
-        preferences = self._repacker_preferences
-        eligible = self._mode_allows("repack")
-        unlocked = not (self._settings_locked() or self._collection_operation_pending)
-        state = "normal" if eligible and unlocked else "disabled"
-        for (enabled, workers, output), options in zip(
-            self._repacker_widgets, (preferences.photo, preferences.video, preferences.audio),
-        ):
-            enabled.select() if eligible and options.enabled else enabled.deselect()
-            workers.set(str(options.workers))
-            output.set(options.output_format)
-            for widget in (enabled, workers, output):
-                widget.configure(state=state)
+        if self.settings_window is not None:
+            self.settings_window.show_repacker_settings(
+                self._repacker_preferences,
+                eligible=self._mode_allows("repack"),
+                unlocked=not (self._settings_locked() or self._collection_operation_pending),
+            )
 
-    def _save_repacker_settings(self, _value: str | None = None) -> None:
-        if len(self._repacker_widgets) != 3:
+    def _save_repacker_settings(self) -> None:
+        dialog = self.settings_window
+        if dialog is None:
             return
         if (not self._mode_allows("repack") or self._settings_locked()
                 or self._collection_operation_pending):
             self._show_repacker_settings()
             return
-        photo, video, audio = [
-            RepackerOptions(bool(enabled.get()), int(workers.get()), output.get())
-            for enabled, workers, output in self._repacker_widgets
-        ]
-        preferences = RepackerPreferences(photo, video, audio)
+        preferences = dialog.read_repacker_settings()
+        if preferences is None:
+            return
         previous = self._repacker_preferences
         set_repacker_preferences(self.config, preferences)
         self._save_preferences()
@@ -5273,40 +5107,34 @@ class _MainWindow:
                 self._show_repack_ready()
 
     def _show_duplicate_settings(self) -> None:
-        widgets = self._duplicate_settings_widgets
-        if widgets is not None:
-            preferences = self._effective_duplicate_preferences()
-            unlocked = not self._settings_locked()
-            enabled, algorithm, workers, perceptual, threshold = widgets
-            enabled.set(preferences.enabled)
-            enabled.configure(
-                state="normal" if unlocked and self.active_mode == "Bulk Rename" else "disabled"
-            )
-            algorithm.set(
-                "xxHash128" if preferences.algorithm is HashAlgorithm.XXHASH128 else "xxHash64"
-            )
-            workers.set(str(preferences.workers))
-            perceptual.set(preferences.perceptual_enabled)
-            for widget in (algorithm, workers, perceptual):
-                widget.configure(state="normal" if unlocked and preferences.enabled else "disabled")
-            threshold.set(f"{preferences.perceptual_threshold}%")
-            threshold.configure(
-                state="normal" if unlocked and preferences.perceptual_enabled else "disabled"
+        if self.settings_window is not None:
+            self.settings_window.show_duplicate_settings(
+                self._effective_duplicate_preferences(),
+                unlocked=not self._settings_locked(),
+                toggle_allowed=self.active_mode == "Bulk Rename",
             )
 
-    def _save_duplicate_settings(self, _value: str | None = None) -> None:
-        widgets = self._duplicate_settings_widgets
-        if widgets is None or not self._mode_allows("duplicates") or self._settings_locked():
+    def _save_duplicate_settings(self) -> None:
+        dialog = self.settings_window
+        if dialog is None:
+            return
+        if not self._mode_allows("duplicates") or self._settings_locked():
+            self._show_duplicate_settings()
+            return
+        requested = dialog.read_duplicate_settings()
+        if requested is None:
             return
         previous = get_duplicate_preferences(self.config)
-        enabled, algorithm, workers, perceptual, threshold = widgets
-        preferences = DuplicatePreferences(
-            bool(enabled.get()) if self.active_mode == "Bulk Rename" else previous.enabled,
-            HashAlgorithm(algorithm.get().lower()),
-            int(workers.get()),
-            bool(perceptual.get()) if perceptual.cget("state") == "normal"
-            else previous.perceptual_enabled,
-            int(threshold.get().removesuffix("%")),
+        effective = self._effective_duplicate_preferences()
+        preferences = replace(
+            previous,
+            enabled=requested.enabled if self.active_mode == "Bulk Rename" else previous.enabled,
+            algorithm=requested.algorithm if effective.enabled else previous.algorithm,
+            workers=requested.workers if effective.enabled else previous.workers,
+            perceptual_enabled=(requested.perceptual_enabled if effective.enabled
+                                else previous.perceptual_enabled),
+            perceptual_threshold=(requested.perceptual_threshold if effective.perceptual_enabled
+                                  else previous.perceptual_threshold),
         )
         if preferences != previous:
             set_duplicate_preferences(self.config, preferences)
@@ -5315,12 +5143,12 @@ class _MainWindow:
                 set_duplicate_preferences(self.config, previous)
         self._show_duplicate_settings()
 
-    def _save_verification_setting(self, key: str, switch: ctk.CTkSwitch) -> None:
+    def _save_verification_setting(self, key: str, enabled: bool) -> None:
         if not self._mode_allows("verify") or self._settings_locked():
             self._sync_processing_switches()
             return
         previous = self.settings.get(key, False)
-        self.settings[key] = bool(switch.get())
+        self.settings[key] = enabled
         self._save_preferences()
         if self._last_save_error is not None:
             self.settings[key] = previous
@@ -5432,12 +5260,11 @@ class _MainWindow:
         self._show_media_status()
 
     def _show_media_status(self) -> None:
-        if self._media_label is None or self._media_import_button is None:
+        dialog = self.settings_window
+        if dialog is None:
             return
         busy = self._media_future is not None
-        self._media_import_button.configure(
-            state="disabled" if busy or self._settings_locked() else "normal"
-        )
+        state = "disabled" if busy or self._settings_locked() else "normal"
         tools = self.media_tools
         if busy:
             summary = "Importing media tools…" if self._media_importing else "Checking media tools…"
@@ -5452,7 +5279,7 @@ class _MainWindow:
                 summary += "\nVideo perceptual hashing is unavailable. Image analysis is available."
         if self._media_notice and not busy:
             summary += f"\n{self._media_notice}"
-        self._media_label.configure(text=summary)
+        dialog.show_media_status(summary, state)
 
     def _pause_media_metadata(self) -> threading.Event | None:
         done = self._metadata_done
@@ -5526,54 +5353,10 @@ class _MainWindow:
 
         threading.Thread(target=work, name="TidyFiles-metadata", daemon=True).start()
 
-    def _on_settings_window_destroy(
-        self, event: tk.Event[Any], dialog: ctk.CTkToplevel
-    ) -> None:
-        if event.widget is dialog and self.settings_window is dialog:
+    def _on_settings_closed(self, dialog: SettingsDialog) -> None:
+        if self.settings_window is dialog:
             self.settings_window = None
-            self.appearance_choice = None
-            self.auto_clear_trash_switch = None
-            self._processing_switches.clear()
-            self._duplicate_settings_widgets = None
-            self._repacker_widgets.clear()
-            self._media_label = None
-            self._media_import_button = None
             self._log_viewer = None
-
-    def _live_trash_switch(self) -> ctk.CTkSwitch | None:
-        dialog = self.settings_window
-        switch = self.auto_clear_trash_switch
-        if (
-            dialog is not None
-            and switch is not None
-            and dialog.winfo_exists()
-            and switch.winfo_exists()
-        ):
-            return switch
-        return None
-
-    def _show_settings_window(self, dialog: ctk.CTkToplevel) -> bool:
-        if self.settings_window is not dialog:
-            return False
-        try:
-            if not dialog.winfo_exists():
-                return False
-            dialog.deiconify()
-            dialog.lift()
-            dialog.focus_force()
-            return True
-        except tk.TclError:
-            return False
-
-    def _restore_settings_visibility(self, dialog: ctk.CTkToplevel) -> None:
-        if self.settings_window is not dialog:
-            return
-        try:
-            if dialog.winfo_exists() and dialog.state() == "withdrawn":
-                dialog.deiconify()
-                dialog.lift()
-        except tk.TclError:
-            pass
 
     def _set_appearance_mode(self, value: str) -> None:
         if value not in {"System", "Light", "Dark"}:
@@ -5593,14 +5376,14 @@ class _MainWindow:
             self.appearance_mode = previous
             ctk.set_appearance_mode(previous)
             self.settings["appearance_mode"] = previous
-            if self.appearance_choice is not None:
-                self.appearance_choice.set(previous)
+            if self.settings_window is not None:
+                self.settings_window.show_appearance(previous)
             self._apply_table_appearance()
             if previous == "System":
                 self._schedule_system_appearance_check()
         if self.settings_window is not None:
             dialog = self.settings_window
-            self.root.after(25, lambda: self._restore_settings_visibility(dialog))
+            self.root.after(25, dialog.restore_visibility)
 
     def _apply_table_appearance(self) -> None:
         _style_file_table(self.root)

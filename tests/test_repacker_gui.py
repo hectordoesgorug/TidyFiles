@@ -63,11 +63,13 @@ def _photo(path: Path):
 
 def _switch(app, *categories):
     app.open_settings()
-    for index, (switch, _, _) in enumerate(app._repacker_widgets):
+    settings = app.settings_window
+    assert settings is not None
+    for index, (switch, _, _) in enumerate(settings._repacker_widgets):
         switch.select() if index in categories else switch.deselect()
     app._save_repacker_settings()
-    assert app.settings_window is not None
-    app.settings_window.destroy()
+    assert app.settings_window is settings
+    settings.destroy()
     gc.collect()  # Finalize Settings variables on the Tk thread before workers start.
 
 
@@ -241,13 +243,15 @@ def test_settings_persist_and_filter_the_shared_view(request, tmp_path, monkeypa
     _import_files(app, root, monkeypatch, *paths)
     assert not _rows(app) and app.process_button.cget("state") == "disabled"
     app.open_settings()
-    photo, video, audio = app._repacker_widgets
+    settings = app.settings_window
+    assert settings is not None
+    photo, video, audio = settings._repacker_widgets
     assert [(row[0].get(), row[1].get(), row[2].get()) for row in (photo, video, audio)] == [
         (0, "4", "JPEG"),
         (0, "4", "MP4"),
         (0, "4", "MP3"),
     ]
-    assert app._media_import_button is not None
+    assert settings._media_import_button is not None
     audio[0].select()
     audio[1].set("8")
     audio[2].set("WAV")
@@ -284,25 +288,28 @@ def test_settings_persist_and_filter_the_shared_view(request, tmp_path, monkeypa
     app._save_repacker_settings()
     assert app.tree.set(_rows(app)["Scan.tif"], "new_filename") == "Scan.png"
     assert "Summer Holiday.png" not in _rows(app)
-    assert app.settings_window is not None
+    assert app.settings_window is settings
     photo[2].set("JPEG")  # A widget-only change without a settings callback is discarded.
-    app.settings_window.destroy()
+    settings.destroy()
     saved = get_repacker_preferences(load_config(config_path))
     assert (
         saved.audio.enabled and saved.audio.workers == 8 and saved.audio.output_format == "WAV"
     )
     assert saved.photo.output_format == "PNG"
     app.open_settings()
-    assert app._repacker_widgets[0][2].get() == "PNG"
+    settings = app.settings_window
+    assert settings is not None
+    output = settings._repacker_widgets[0][2]
+    assert output.get() == "PNG"
     with monkeypatch.context() as patch:
 
         def deny_save(*args):
             raise app_module.ConfigError("simulated save failure")
 
         patch.setattr(app_module, "save_config", deny_save)
-        app._repacker_widgets[0][2].set("JPEG")
+        output.set("JPEG")
         app._save_repacker_settings()
-        assert app._repacker_widgets[0][2].get() == "PNG"
+        assert output.get() == "PNG"
     _mode(app, "Bulk Rename")
     assert set(_rows(app)) == set(names)
     assert len(app.collection.snapshot().entries) == len(names)

@@ -176,8 +176,11 @@ def test_profile_dialog_crud_and_cancellation_without_import(tmp_path, monkeypat
         assert len(errors) == 2 and not load_config(path)["profiles"]
         app.rename_format.set("<NumFiles> <Word:2>")
         app.open_settings()
+        settings = app.settings_window
+        assert settings is not None
         for widgets, options in zip(
-            app._repacker_widgets, (_OPTIONS.photo, _OPTIONS.video, _OPTIONS.audio), strict=True,
+            settings._repacker_widgets, (_OPTIONS.photo, _OPTIONS.video, _OPTIONS.audio),
+            strict=True,
         ):
             enabled, workers, output = widgets
             enabled.select() if options.enabled else enabled.deselect()
@@ -272,9 +275,11 @@ def test_profile_dropdown_applies_once_and_updates_combined_preview(tmp_path, mo
         assert app._preview_generation == generation + 1
         assert writes == [path]
         assert app._single_folder and app.single_folder_switch.get()
-        assert app._processing_switches["single_folder"].get()
+        settings = app.settings_window
+        assert settings is not None
+        assert settings._processing_switches["single_folder"].get()
         for widgets, options in zip(
-            app._repacker_widgets, (_OPTIONS.photo, _OPTIONS.video, _OPTIONS.audio),
+            settings._repacker_widgets, (_OPTIONS.photo, _OPTIONS.video, _OPTIONS.audio),
             strict=True,
         ):
             enabled, workers, output = widgets

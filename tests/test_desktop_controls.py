@@ -48,14 +48,18 @@ def test_modes_share_controls_and_restore_saved_settings(tmp_path, monkeypatch, 
         app.open_settings()
         settings = app.settings_window
         assert settings is not None and tk.Wm.resizable(settings) == (1, 1)
-        duplicate, algorithm, workers, perceptual, threshold = app._duplicate_settings_widgets
-        photo, photo_workers, photo_output = app._repacker_widgets[0]
-        single = app._processing_switches["single_folder"]
-        auto_clean = app._processing_switches["auto_clean"]
-        pre_verify = app._processing_switches["pre_verify"]
-        post_verify = app._processing_switches["post_verify"]
+        duplicate, algorithm, workers, perceptual, threshold = settings._duplicate_settings_widgets
+        photo, photo_workers, photo_output = settings._repacker_widgets[0]
+        single = settings._processing_switches["single_folder"]
+        auto_clean = settings._processing_switches["auto_clean"]
+        pre_verify = settings._processing_switches["pre_verify"]
+        post_verify = settings._processing_switches["post_verify"]
         assert not duplicate.get()
         assert perceptual.cget("state") == threshold.cget("state") == "disabled"
+        saved_algorithm = algorithm.get()
+        algorithm.set("xxHash64" if saved_algorithm == "xxHash128" else "xxHash128")
+        algorithm.cget("command")(algorithm.get())
+        assert algorithm.get() == saved_algorithm
         photo.toggle()
         single.toggle()
         assert app.single_folder_switch.get()
@@ -87,7 +91,7 @@ def test_modes_share_controls_and_restore_saved_settings(tmp_path, monkeypatch, 
             assert app.process_button.cget("text") == "Process"
             assert app.tree.cget("displaycolumns") == default_column_preferences(mode).visible
             assert app.controls["add_files"].cget("state") == "normal"
-            assert app.auto_clear_trash_switch.cget("state") == "normal"
+            assert settings.auto_clear_trash_switch.cget("state") == "normal"
             assert app.rename_format.get() == "unsaved_<Name>"
             assert app.counter_switch.cget("state") == "disabled"
             assert app.profiles_button.cget("state") == (
@@ -101,6 +105,9 @@ def test_modes_share_controls_and_restore_saved_settings(tmp_path, monkeypatch, 
                            for widget in (pre_verify, post_verify, single, auto_clean, photo))
                 assert photo_workers.cget("state") == photo_output.cget("state") == "disabled"
                 assert app._capture_pre_verifier() is None
+                pre_verify.cget("command")()
+                single.cget("command")()
+                assert app.settings["pre_verify"] and app._single_folder
                 app.process_button.invoke()
                 app._process_active_mode()
             elif mode == "Repacker":
@@ -125,8 +132,28 @@ def test_modes_share_controls_and_restore_saved_settings(tmp_path, monkeypatch, 
         app._update_control_states()
         assert app.settings_button.cget("state") == "disabled"
         assert photo.cget("state") == auto_clean.cget("state") == "disabled"
+        photo.deselect()
+        photo.cget("command")()
+        assert photo.get() and not writes
         _switch_mode(app, "Repacker")
         assert app.active_mode == "Bulk Rename"
+        app._set_processing_phase("idle", "Ready")
+        auto_clean.deselect()
+        stale_change = auto_clean.cget("command")
+        done = next(
+            child for child in settings.winfo_children()
+            if isinstance(child, ctk.CTkButton) and child.cget("text") == "Done"
+        )
+        assert int(done.grid_info()["row"]) == 1
+        done.invoke()
+        assert app.settings_window is None
+        assert not settings._processing_switches and not settings._repacker_widgets
+        app.open_settings()
+        reopened = app.settings_window
+        assert reopened is not None and reopened is not settings
+        stale_change()
+        assert reopened._processing_switches["auto_clean"].get()
+        assert not writes and storage.config_path.read_bytes() == saved
     finally:
         app._processing_phase = "idle"
         _close_app(app, root)
@@ -221,7 +248,11 @@ def test_tooltip_cancels_and_log_viewer_handles_clear(tmp_path, monkeypatch, req
         logger.info("current message")
         archive = storage.log_path.with_suffix(".log.1")
         archive.write_text("archive content", encoding="utf-8")
-        app._view_logs()
+        buttons = {
+            child.cget("text"): child for child in _descendants(settings)
+            if isinstance(child, ctk.CTkButton)
+        }
+        buttons["View Logs"].invoke()
         viewer = app._log_viewer
         assert viewer is not None
         assert "current message" in viewer.text.get("1.0", "end")
@@ -232,13 +263,13 @@ def test_tooltip_cancels_and_log_viewer_handles_clear(tmp_path, monkeypatch, req
         assert "archive content" in viewer.text.get("1.0", "end")
         monkeypatch.setattr(app_module.messagebox, "askyesno", lambda *_a, **_k: False)
         original = storage.log_path.read_bytes()
-        app._clear_logs()
+        buttons["Clear Logs"].invoke()
         assert archive.exists() and storage.log_path.read_bytes() == original
         reports = []
         monkeypatch.setattr(app_module.messagebox, "askyesno", lambda *_a, **_k: True)
         monkeypatch.setattr(app_module.messagebox, "showinfo",
                             lambda _title, message, **_kwargs: reports.append(message))
-        app._clear_logs()
+        buttons["Clear Logs"].invoke()
         assert not archive.exists() and storage.log_path.read_bytes() == b""
         assert reports == ["Log files cleared: 2."]
         assert viewer.selection.get() == storage.log_path.name
@@ -254,9 +285,16 @@ def test_tooltip_cancels_and_log_viewer_handles_clear(tmp_path, monkeypatch, req
         probe._canvas.event_generate("<Enter>")
         scheduled = set(root.tk.splitlist(root.tk.call("after", "info"))) - before
         assert scheduled
+        stale_clear = buttons["Clear Logs"].cget("command")
         settings.destroy()
         assert not set(root.tk.splitlist(root.tk.call("after", "info"))) & scheduled
         assert app._log_viewer is None
+        assert not viewer.winfo_exists()
+        original = storage.log_path.read_bytes()
+        app.open_settings()
+        assert app.settings_window is not None and app.settings_window is not settings
+        stale_clear()
+        assert storage.log_path.read_bytes() == original
     finally:
         for handler in tuple(logger.handlers):
             logger.removeHandler(handler)
