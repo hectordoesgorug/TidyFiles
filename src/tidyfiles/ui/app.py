@@ -466,6 +466,7 @@ class _MainWindow:
         self._preview_render_offset = 0
         self._preview_render_generation = 0
         self._preview_result: FilenameEvaluationResult | None = None
+        self._displayed_preview_request_id: UUID | None = None
         self._preview_diagnostics_by_id: dict[UUID, Any] = {}
         self._preview_import_invalidated = False
         self._import_allows_deduplicate = True
@@ -1337,6 +1338,13 @@ class _MainWindow:
             pass
         setattr(self, name, None)
 
+    def _reset_preview_presentation(self) -> None:
+        self._displayed_preview_request_id = None
+        self._cancel_preview_after("_preview_render_after")
+        self._preview_render_result = None
+        if self.active_mode == "Bulk Rename":
+            self._configure_process_button(False)
+
     def _invalidate_filename_preview(
         self,
         *,
@@ -1348,7 +1356,7 @@ class _MainWindow:
             return
         self._preview_generation += 1
         self._cancel_preview_after("_preview_debounce_after")
-        self._cancel_preview_after("_preview_render_after")
+        self._reset_preview_presentation()
         if self._preview_service is not None:
             self._preview_service.cancel(self._preview_request_id)
             if invalidate_metadata:
@@ -1356,7 +1364,6 @@ class _MainWindow:
         self._preview_request_id = None
         self._preview_future = None
         self._preview_result = None
-        self._preview_render_result = None
         self._preview_diagnostics_by_id.clear()
         self._preview_force_metadata = self._preview_force_metadata or force_metadata
         while True:
@@ -1637,6 +1644,7 @@ class _MainWindow:
         self._preview_after = self.root.after(20, self._poll_filename_preview)
 
     def _start_preview_render(self, result: FilenameEvaluationResult) -> None:
+        self._reset_preview_presentation()
         self._preview_clear_applied = None
         self._preview_render_result = result
         self._preview_render_offset = 0
@@ -1653,9 +1661,18 @@ class _MainWindow:
         self._index_preview_diagnostics(result)
         self._set_preview_status("Updating filename preview rows")
         if result.entries:
-            self._preview_render_after = self.root.after(0, self._render_preview_chunk)
+            self._schedule_preview_render(0)
         else:
             self._finish_preview_render(result)
+
+    def _schedule_preview_render(self, delay: int) -> None:
+        # The same cached request can be repainted more than once in one generation.
+        def render() -> None:
+            if self._preview_render_after == after_id:
+                self._render_preview_chunk()
+
+        after_id = self.root.after(delay, render)
+        self._preview_render_after = after_id
 
     def _index_preview_diagnostics(self, result: FilenameEvaluationResult) -> None:
         global_diagnostics = tuple(
@@ -1688,7 +1705,7 @@ class _MainWindow:
     ) -> None:
         item_id = str(entry_id)
         if not self.tree.exists(item_id):
-            return
+            raise RuntimeError(f"Collection row is missing for entry {entry_id}")
         if filename:
             self._preview_filename_ids.add(entry_id)
         else:
@@ -1731,40 +1748,54 @@ class _MainWindow:
             ),
             None,
         )
-        for item in result.entries[self._preview_render_offset:end]:
-            entry_id = item.entry.entry_id
-            if parse_error is not None:
-                self._preview_row_values(entry_id, "", "Invalid format", problem=False)
-                continue
-            diagnostic = self._preview_diagnostics_by_id.get(entry_id)
-            if diagnostic is not None and diagnostic.kind is DiagnosticKind.METADATA:
-                self._preview_row_values(entry_id, "", "Metadata unavailable", problem=True)
-            elif diagnostic is not None and diagnostic.kind is DiagnosticKind.TOKEN:
-                self._preview_row_values(entry_id, "", "Invalid format", problem=True)
-            elif diagnostic is not None and diagnostic.kind is DiagnosticKind.VALIDATION:
-                self._preview_row_values(entry_id, "", "Invalid filename", problem=True)
-            elif item.is_valid:
-                filename = item.validated_filename or ""
-                status = (
-                    "Unchanged"
-                    if filename == item.entry.original_filename
-                    else "Valid preview"
-                )
-                self._preview_row_values(entry_id, filename, status, problem=False)
-            else:
-                self._preview_row_values(entry_id, "", "Invalid format", problem=True)
+        try:
+            for item in result.entries[self._preview_render_offset:end]:
+                entry_id = item.entry.entry_id
+                if parse_error is not None:
+                    self._preview_row_values(entry_id, "", "Invalid format", problem=False)
+                    continue
+                diagnostic = self._preview_diagnostics_by_id.get(entry_id)
+                if diagnostic is not None and diagnostic.kind is DiagnosticKind.METADATA:
+                    self._preview_row_values(entry_id, "", "Metadata unavailable", problem=True)
+                elif diagnostic is not None and diagnostic.kind is DiagnosticKind.TOKEN:
+                    self._preview_row_values(entry_id, "", "Invalid format", problem=True)
+                elif diagnostic is not None and diagnostic.kind is DiagnosticKind.VALIDATION:
+                    self._preview_row_values(entry_id, "", "Invalid filename", problem=True)
+                elif item.is_valid:
+                    filename = item.validated_filename or ""
+                    status = (
+                        "Unchanged"
+                        if filename == item.entry.original_filename
+                        else "Valid preview"
+                    )
+                    self._preview_row_values(entry_id, filename, status, problem=False)
+                else:
+                    self._preview_row_values(entry_id, "", "Invalid format", problem=True)
+        except (RuntimeError, tk.TclError) as error:
+            self._reset_preview_presentation()
+            self._unsynced_selection = self._selected_entry_ids()
+            self.status.configure(
+                text=f"Preview table update failed: {error}. Use Refresh Preview to retry."
+            )
+            self._update_control_states()
+            return
         self._preview_render_offset = end
         if end < len(result.entries):
-            self._preview_render_after = self.root.after(1, self._render_preview_chunk)
+            self._schedule_preview_render(1)
             return
         self._finish_preview_render(result)
 
     def _finish_preview_render(self, result: FilenameEvaluationResult) -> None:
-        if not self._preview_result_is_current(result):
+        if (result is not self._preview_render_result
+                or self._preview_render_offset != len(result.entries)):
+            return
+        if (self._preview_render_generation != self._preview_generation
+                or not self._preview_result_is_current(result)):
             self._invalidate_filename_preview(schedule=True)
             return
         self._preview_result = result
         self._preview_render_result = None
+        self._displayed_preview_request_id = result.request_id
         self.progress.set(0)
         if result.is_valid:
             self._set_preview_status(
@@ -1779,7 +1810,6 @@ class _MainWindow:
 
     def _leave_bulk_rename(self) -> None:
         if self._preview_render_after is not None:
-            self._cancel_preview_after("_preview_render_after")
             if self._preview_render_result is not None and self._preview_service is not None:
                 if self._preview_service.is_current_revision(
                     self._preview_render_result,
@@ -1788,7 +1818,7 @@ class _MainWindow:
                     expression=self.rename_format.get(),
                 ):
                     self._preview_result = self._preview_render_result
-            self._preview_render_result = None
+        self._reset_preview_presentation()
         self._cancel_preview_after("_preview_clear_after")
         self._begin_preview_clear(
             generation=self._preview_generation,
@@ -3563,10 +3593,14 @@ class _MainWindow:
             if self._unsynced_selection is None
             else {str(entry_id) for entry_id in self._unsynced_selection}
         )
+        preview = self._preview_render_result or self._preview_result
         self._render_collection_snapshot(selected)
         self._unsynced_selection = None
+        if preview is not None and self._preview_result_is_current(preview):
+            self._start_preview_render(preview)
 
     def _render_collection_snapshot(self, selected: set[str]) -> None:
+        self._reset_preview_presentation()
         rows = set(self.tree.get_children(""))
         rows.update(
             str(entry_id) for entry_id in self._entries_by_id if self.tree.exists(str(entry_id))
@@ -3844,6 +3878,7 @@ class _MainWindow:
             and self._pending_perceptual is None
             and self._entries_by_id
             and result is not None
+            and self._displayed_preview_request_id == result.request_id
             and result.state is EvaluationState.VALID
             and result.is_valid
             and self._preview_result_is_current(result)
@@ -4164,6 +4199,7 @@ class _MainWindow:
         if not self.collection.clear_all():
             self._update_control_states()
             return
+        self._reset_preview_presentation()
         self._repack_row_status.clear()
         self._processing_diagnostics_by_id.clear()
         children = self.tree.get_children("")
@@ -5514,6 +5550,7 @@ class _MainWindow:
                 ).start()
                 return
         self._closing = True
+        self._displayed_preview_request_id = None
         self._media_cancel.set()
         self._metadata_cancel.set()
         self.import_controller.dispose()

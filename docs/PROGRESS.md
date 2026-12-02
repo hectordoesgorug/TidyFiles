@@ -53,7 +53,7 @@ acceptance passed on December 1, 2026. [Filename engine audit](FILENAME_ENGINE_C
 | M6-A | Implemented | Shared controls, mode-aware Settings, tooltips, and application log management. Manual acceptance deferred to M6-E. |
 | M6-B | Implemented | Filename profile management, atomic persistence, and Bulk Rename dropdown integration. Manual acceptance deferred to M6-E. |
 | M6-C | Implemented | Keyboard shortcuts and About. Manual acceptance deferred to M6-E. |
-| M6.1 | In progress | Source relocation and the result feedback, Columns, Recovery, and Settings extractions passed local and hosted Windows verification. Directory metadata extraction passed local Windows verification. |
+| M6.1 | In progress | Source relocation and completed extractions passed local and hosted Windows verification. The preview lifecycle assessment is complete. Hosted verification of the readiness correction is pending. |
 | M6.2 | Planned | Final documentation and repository audit after M6.1 and before M7. Required before the first stable v1.0.0 release. |
 | M7 | Planned | End-to-end integration, packaging, release readiness, and coverage closure. |
 
@@ -1621,8 +1621,51 @@ A comparison against the prior commit matched 11 directory observations,
 the cancellation exception and message, and three filename evaluation
 results on disposable fixtures. Ruff, compileall, pip check, Git whitespace
 checks, and documentation link and anchor checks passed. The opt-in real-media
-suite was outside the scope of the extraction. Hosted Windows CI for the
-directory metadata extraction is pending.
+suite was outside the scope of the extraction. Hosted Windows CI for directory
+metadata commit `b50d4de865111794c1b6af826311f0a373446d63` passed Ruff and
+1,029 tests in 287.27 seconds.
+[Passing directory metadata job](https://github.com/hectordoesgorug/TidyFiles/actions/runs/46796390408/job/143171425438)
+
+### Filename preview readiness
+
+The maintainability assessment of the filename preview lifecycle is complete.
+Extracting it from the main window remains a possible future improvement.
+The expected benefit did not justify the synchronization and lifecycle risks
+before release.
+
+A disposable 97-file probe reproduced Process becoming available when Bulk
+Rename reopened with all filename cells still blank. The cached evaluation
+was current, and the old availability check accepted it before the table
+repaint completed. The probe ended before invoking Process.
+
+The Process control and direct Bulk Rename action now require a current
+evaluation and completed presentation of that request. Starting or interrupting
+a repaint invalidates presentation. Only the active repaint can restore it
+after all rows are applied. A missing row or failed update keeps processing
+unavailable until the table is repaired and the preview is reapplied. Returning
+from Repacker or Duplicate Finder still reuses a current evaluation. Partial
+results remain reviewable under the existing rules. Destination planning and
+independent execution preflight still govern execution.
+
+The two tab-return cases failed against the original implementation. The
+corrected worker covers both returns, the 96-of-97 row boundary, direct
+processing rejection, cached evaluation reuse, superseded callbacks,
+missing-row recovery, and shutdown with active filename and media work.
+Independent media polling still runs outside Bulk Rename and without an
+active preview request.
+
+On December 2, 2026, the isolated preview worker passed 9 tests in 23.62
+seconds and the focused Windows suite passed 169 tests in 215.62 seconds.
+The full Windows suite on Python 3.13.17 passed 1,029 tests in 400.61 seconds,
+with zero failures or skips. All 1,029 default test IDs and 44 original
+worker IDs were retained in order. The worker inventory increased to 48 test
+IDs. Ruff, compileall, pip check, Git whitespace checks, and local documentation
+link and anchor checks passed. The opt-in real-media suite was outside this
+correction's scope. Media processing and its coordination with file operations
+were unchanged.
+
+Hosted Windows verification of the readiness correction is pending and is
+the remaining verification gate for closing M6.1.
 
 ## M6.2 — Final documentation and repository audit
 

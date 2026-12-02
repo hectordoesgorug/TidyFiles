@@ -478,35 +478,191 @@ def test_collection_order_metadata_refresh_and_source_safety(runtime, tmp_path: 
     }
 
 
-def test_shutdown_does_not_wait_for_active_preview(runtime, tmp_path: Path) -> None:
+def _prepare_chunked_preview(runtime, tmp_path: Path) -> None:
+    root, app, _ = runtime
+    app.clear_all()
+    root.update()
+    paths = tuple(tmp_path / f"row-{index:03}.txt" for index in range(97))
+    for path in paths:
+        path.write_text(path.stem, encoding="utf-8")
+    app.rename_format.set("<Name>_reviewed")
+    _import_files(root, app, paths)
+    _wait_preview(root, app)
+    assert app._process_ready()
+
+
+def _capture_after_callbacks(root, monkeypatch):
+    schedule = root.after
+    callbacks = {}
+
+    def capture(delay, callback=None, *args):
+        identifier = schedule(delay, callback, *args)
+        if callback is not None:
+            callbacks[identifier] = lambda: callback(*args)
+        return identifier
+
+    monkeypatch.setattr(root, "after", capture)
+    return callbacks
+
+
+def _run_render_chunk(root, app, callbacks) -> None:
+    identifier = app._preview_render_after
+    assert identifier is not None
+    root.after_cancel(identifier)
+    callbacks[identifier]()
+
+
+@pytest.mark.parametrize("mode", ("Repacker", "Duplicate Finder"))
+def test_cached_repaint_blocks_process_until_all_rows_are_displayed(
+    runtime, tmp_path: Path, monkeypatch, mode: str,
+) -> None:
+    root, app, _ = runtime
+    _prepare_chunked_preview(runtime, tmp_path)
+    result = app._preview_result
+    assert result is not None
+    callbacks = _capture_after_callbacks(root, monkeypatch)
+    plans = []
+    monkeypatch.setattr(app, "_submit_destination_plan", plans.append)
+
+    for target in (mode, "Bulk Rename"):
+        app.tabs.set(target)
+        app._on_mode_change()
+    rows = app.tree.get_children("")
+    assert len(rows) == 97
+    assert all(not app.tree.set(row, "new_filename") for row in rows)
+    assert app._preview_result is result
+    assert app.process_button.cget("state") == "disabled"
+    app.start_rename_review()
+    assert not plans and not app._process_ready()
+
+    _run_render_chunk(root, app, callbacks)
+    assert sum(bool(app.tree.set(row, "new_filename")) for row in rows) == 96
+    assert app.process_button.cget("state") == "disabled"
+    app._process_active_mode()
+    assert not plans and not app._process_ready()
+    superseded = callbacks[app._preview_render_after]
+
+    # Reusing the same result again can keep both its request ID and generation.
+    for target in (mode, "Bulk Rename"):
+        app.tabs.set(target)
+        app._on_mode_change()
+    active = app._preview_render_after
+    superseded()
+    assert app._preview_render_after == active
+    assert app._preview_render_offset == 0
+    assert not app._process_ready()
+
+    _run_render_chunk(root, app, callbacks)
+    _run_render_chunk(root, app, callbacks)
+    assert app._preview_result is result
+    assert all(app.tree.set(row, "new_filename").endswith("_reviewed.txt") for row in rows)
+    assert app._process_ready() and app.process_button.cget("state") == "normal"
+
+
+def test_superseded_repaint_cannot_publish_old_names_or_diagnostics(
+    runtime, tmp_path: Path, monkeypatch,
+) -> None:
+    root, app, _ = runtime
+    _prepare_chunked_preview(runtime, tmp_path)
+    result = app._preview_result
+    assert result is not None
+    callbacks = _capture_after_callbacks(root, monkeypatch)
+    app._start_preview_render(result)
+    _run_render_chunk(root, app, callbacks)
+    obsolete = callbacks[app._preview_render_after]
+
+    app.rename_format.set("<Unknown>")
+    assert app.process_button.cget("state") == "disabled"
+    obsolete()
+    assert app._preview_result is None and not app._process_ready()
+    _wait_preview(root, app, errors=True)
+    assert app._preview_result.request_id != result.request_id
+    assert not app._process_ready()
+    rows = app.tree.get_children("")
+    assert all(not app.tree.set(row, "new_filename") for row in rows)
+    assert all(app.tree.set(row, "status") == "Invalid format" for row in rows)
+
+    app.rename_format.set("<Name>_replacement")
+    _wait_preview(root, app)
+    obsolete()
+    assert app._process_ready()
+    assert not app._preview_diagnostics_by_id
+    assert all(app.tree.set(row, "new_filename").endswith("_replacement.txt") for row in rows)
+
+
+def test_missing_row_during_repaint_blocks_process_until_refresh(
+    runtime, tmp_path: Path, monkeypatch,
+) -> None:
+    root, app, _ = runtime
+    _prepare_chunked_preview(runtime, tmp_path)
+    result = app._preview_result
+    assert result is not None
+    callbacks = _capture_after_callbacks(root, monkeypatch)
+    app.refresh_collection()
+    assert not app._process_ready()
+    assert app._preview_render_result is result
+    _run_render_chunk(root, app, callbacks)
+    last_row = app.tree.get_children("")[-1]
+    app.tree.delete(last_row)
+    _run_render_chunk(root, app, callbacks)
+    assert not app._process_ready()
+    assert app.process_button.cget("state") == "disabled"
+    assert app.refresh_preview_button.cget("state") == "normal"
+
+    app.refresh_filename_preview()
+    _wait_preview(root, app)
+    assert app.tree.exists(last_row)
+    assert app._process_ready()
+
+
+def test_shutdown_does_not_wait_for_active_preview(runtime, tmp_path: Path, monkeypatch) -> None:
     root, app, _config_path = runtime
     source = tmp_path / "shutdown-source"
     source.mkdir()
     path = source / "one.txt"
     path.write_text("unchanged", encoding="utf-8")
-    app.rename_format.set("<Name>")
-    _import_files(root, app, (path,))
-    _wait_preview(root, app)
-
+    metadata_entered = threading.Event()
+    metadata_release = threading.Event()
     entered = threading.Event()
     release = threading.Event()
-    observe = app._preview_service.metadata_cache.observe
 
-    def blocked_observe(*args, **kwargs):
-        entered.set()
-        release.wait(5)
-        return observe(*args, **kwargs)
+    def blocked_media(entries, _tool, **_kwargs):
+        if any(entry.source_path == str(path) for entry in entries):
+            metadata_entered.set()
+            metadata_release.wait()
 
-    app._preview_service.metadata_cache.observe = blocked_observe
-    app.rename_format.set("<NumFiles>_<Name>")
+    monkeypatch.setattr(app._metadata_probe, "read", blocked_media)
     try:
+        app.rename_format.set("")
+        app.tabs.set("Repacker")
+        app._on_mode_change()
+        _import_files(root, app, (path,))
+        _pump_until(root, metadata_entered.is_set)
+        assert app._preview_future is None and app._preview_request_id is None
+
+        app.tabs.set("Bulk Rename")
+        app._on_mode_change()
+        app.rename_format.set("<Name>")
+        _wait_preview(root, app)
+        assert app._metadata_done is not None and not app._metadata_done.is_set()
+        observe = app._preview_service.metadata_cache.observe
+
+        def blocked_observe(*args, **kwargs):
+            entered.set()
+            release.wait(5)
+            return observe(*args, **kwargs)
+
+        app._preview_service.metadata_cache.observe = blocked_observe
+        app.rename_format.set("<NumFiles>_<Name>")
         _pump_until(root, entered.is_set)
         started = time.monotonic()
         app.close()
         assert time.monotonic() - started < 1
         assert app._closing
+        assert app._metadata_cancel.is_set()
         with pytest.raises(tk.TclError):
             root.winfo_exists()
     finally:
         release.set()
+        metadata_release.set()
     assert path.read_text(encoding="utf-8") == "unchanged"

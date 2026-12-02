@@ -429,11 +429,15 @@ pending request. Progress passes through a bounded thread-safe queue and is
 coalesced on the Tk thread. Results are checked against request ID, expression,
 collection identity and revision before being rendered in 96-row chunks. The
 renderer checks currency again before each chunk and applies results by stable
-entry ID. Active imports invalidate prior results and defer evaluation until
-finalization. Switching tabs clears Bulk Rename values from the shared table;
-the completed current result is restored on return without an unnecessary
-evaluation. Duplicate Finder and Repacker do not receive fabricated analysis
-or output results.
+entry ID. Evaluation currency and table presentation have separate checks.
+The displayed request is recorded only after its current repaint completes.
+Starting a repaint or rebuilding the table clears that record. A missing row
+or failed widget update blocks processing and leaves Refresh Preview available
+to rebuild the table. Active imports invalidate prior results and defer
+evaluation until finalization. Leaving Bulk Rename clears its preview values
+from the shared table. Returning to Bulk Rename repaints the cached result if
+it is still current. Duplicate Finder and Repacker do not receive fabricated
+analysis or output results.
 
 The preview status column distinguishes Pending, Evaluating, Valid preview,
 Unchanged, Invalid format, Invalid filename, Metadata unavailable, and Stale.
@@ -706,8 +710,10 @@ ownership manifest was added.
 ## GUI rename integration
 
 The Process control consumes the current filename evaluation and collection
-snapshot. The live filename preview reviews ordinary operation names; clicking
-Process authorizes that scope. A valid, conflict-free destination plan proceeds
+snapshot after the preview is fully applied to the table. The direct Bulk
+Rename action checks the same presentation gate. The live filename preview
+shows ordinary operation names for review. Clicking Process authorizes that
+scope. A valid, conflict-free destination plan proceeds
 directly to fresh preflight, then to execution if preflight passes unchanged. A
 collision-only subset is offered only when independent operations remain valid;
 confirming it preserves the original reviewed candidate names. Fresh preflight
