@@ -7,14 +7,19 @@ from types import SimpleNamespace
 
 import pytest
 
+import tidyfiles.filename.directory_metadata as directory_metadata
 import tidyfiles.filename.filename_integration as integration
-from tidyfiles.collection.collection import ImportMode, WorkingCollection
+from tidyfiles.collection.collection import (
+    FileSystemIdentitySnapshot,
+    ImportMode,
+    WorkingCollection,
+)
 from tidyfiles.collection.sorting import SortCriterion, SortDirection
+from tidyfiles.filename.directory_metadata import DirectoryCountCache
 from tidyfiles.filename.filename_evaluator import EvaluationCancelledError, evaluate_batch
 from tidyfiles.filename.filename_format import parse_format
 from tidyfiles.filename.filename_integration import (
     DiagnosticKind,
-    DirectoryCountCache,
     EvaluationMode,
     EvaluationSettings,
     EvaluationStage,
@@ -204,7 +209,7 @@ def test_count_tokens_share_one_enumeration_and_simple_formats_skip_it(
         scanned.append(os.path.abspath(path))
         return scan(path)
 
-    monkeypatch.setattr(integration.os, "scandir", counted)
+    monkeypatch.setattr(directory_metadata.os, "scandir", counted)
     counted_result = evaluate_collection(
         collection.snapshot(),
         "<NumFiles>_<NumFiles>_<NumDirs>_<NumDirs>_<Name>",
@@ -483,7 +488,7 @@ def test_partial_directory_enumeration_discards_partial_counts(tmp_path, monkeyp
             return PartialScan(path)
         return real_scandir(path)
 
-    monkeypatch.setattr(integration.os, "scandir", flaky)
+    monkeypatch.setattr(directory_metadata.os, "scandir", flaky)
     result = evaluate_collection(collection.snapshot(), "<NumFiles>_<Name>")
     rows = {row.entry.source_path: row for row in result.entries}
 
@@ -525,7 +530,7 @@ def test_reparse_children_are_skipped_and_linked_parent_paths_fail(tmp_path, mon
         def __next__(self):
             return next(self._entries)
 
-    monkeypatch.setattr(integration.os, "scandir", ExtraEntryScan)
+    monkeypatch.setattr(directory_metadata.os, "scandir", ExtraEntryScan)
     result = evaluate_collection(collection.snapshot(), "<NumFiles>_<NumDirs>_<Name>")
     metadata = _required(result.entries[0].metadata)
     assert metadata.physical_file_count == 1
@@ -562,7 +567,7 @@ def test_non_symlink_reparse_parent_is_rejected_from_metadata(tmp_path, monkeypa
             return fake_reparse
         return real_lstat(path, *args, **kwargs)
 
-    monkeypatch.setattr(integration.os, "lstat", lstat)
+    monkeypatch.setattr(directory_metadata.os, "lstat", lstat)
     result = evaluate_collection(collection.snapshot(), "<NumFiles>")
 
     assert result.state is EvaluationState.INVALID
@@ -631,12 +636,12 @@ def test_cache_invalidation_and_forced_refresh_bypass_success_and_failure(
             raise PermissionError("simulated permission failure")
         return real_scandir(path)
 
-    monkeypatch.setattr(integration.os, "scandir", denied)
+    monkeypatch.setattr(directory_metadata.os, "scandir", denied)
     failed_refresh = cache.refresh(folder)
     assert _required(failed_refresh.failure).code == "inaccessible_directory"
     assert failed_refresh.physical_file_count is None
 
-    monkeypatch.setattr(integration.os, "scandir", real_scandir)
+    monkeypatch.setattr(directory_metadata.os, "scandir", real_scandir)
     recovered = evaluate_collection(
         collection.snapshot(),
         "<NumFiles>",
@@ -673,20 +678,36 @@ def test_replacement_during_enumeration_makes_counts_unavailable(tmp_path, monke
     folder = tmp_path / "parent"
     folder.mkdir()
     cache = DirectoryCountCache()
-    real_inspect = integration._inspect_directory
+    real_inspect = directory_metadata._inspect_directory
     calls = 0
 
     def changing(path: str):
         nonlocal calls
         actual, _identity = real_inspect(path)
         calls += 1
-        identity = integration.FileSystemIdentitySnapshot("v", calls)
+        identity = FileSystemIdentitySnapshot("v", calls)
         return actual, identity
 
-    monkeypatch.setattr(integration, "_inspect_directory", changing)
+    monkeypatch.setattr(directory_metadata, "_inspect_directory", changing)
     observation = cache.observe(folder)
     assert _required(observation.failure).code == "directory_replaced_during_enumeration"
     assert observation.physical_file_count is None
+
+
+def test_cache_observes_again_when_directory_identity_is_unavailable(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(directory_metadata, "_identity", lambda _info: None)
+    cache = DirectoryCountCache()
+
+    empty = cache.observe(tmp_path)
+    assert empty.available and empty.filesystem_identity is None
+    assert (empty.physical_file_count, empty.physical_directory_count) == (0, 0)
+    (tmp_path / "new.txt").touch()
+    populated = cache.observe(tmp_path)
+
+    assert populated.available and populated.filesystem_identity is None
+    assert populated.physical_file_count == 1
+    assert empty.enumeration_attempted and populated.enumeration_attempted
+    assert not empty.cache_hit and not populated.cache_hit
 
 
 def test_lexical_path_normalization_never_resolves_links(tmp_path, monkeypatch) -> None:
@@ -744,6 +765,7 @@ def test_async_service_reports_progress_currency_and_failed_then_successful_runs
     updates = []
 
     with FilenameEvaluationService() as service:
+        cache = service.metadata_cache
         invalid = service.submit(collection.snapshot(), "<Unknown>").result(timeout=5)
         assert invalid.state is EvaluationState.INVALID
         assert service.current_result(collection.snapshot()) == invalid
@@ -767,6 +789,10 @@ def test_async_service_reports_progress_currency_and_failed_then_successful_runs
             EvaluationStage.EVALUATING,
         }
         assert service.current_result(collection.snapshot()) == result
+
+        reused = service.submit(collection.snapshot(), "<NumFiles>_again_<Name>").result(timeout=5)
+        assert service.metadata_cache is cache
+        assert _required(reused.entries[0].metadata).cache_hit
 
         corrected = service.submit(collection.snapshot(), "<Name>").result(timeout=5)
         assert corrected.state is EvaluationState.VALID
@@ -859,7 +885,7 @@ def test_async_metadata_cancellation_and_collection_revision_staleness(
             assert release.wait(timeout=5)
         return original_scandir(path)
 
-    monkeypatch.setattr(integration.os, "scandir", blocked_scandir)
+    monkeypatch.setattr(directory_metadata.os, "scandir", blocked_scandir)
     with FilenameEvaluationService() as service:
         future = service.submit(collection.snapshot(), "<NumFiles>")
         assert started.wait(timeout=5)
@@ -867,7 +893,7 @@ def test_async_metadata_cancellation_and_collection_revision_staleness(
         release.set()
         assert future.result(timeout=5).state is EvaluationState.CANCELLED
 
-    monkeypatch.setattr(integration.os, "scandir", original_scandir)
+    monkeypatch.setattr(directory_metadata.os, "scandir", original_scandir)
     collection = WorkingCollection()
     _add_files(collection, [tmp_path / "a.jpg", tmp_path / "b.jpg"])
     before = collection.snapshot()

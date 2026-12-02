@@ -69,7 +69,8 @@ docstring. Import implementation modules directly from the paths below.
 | `src/tidyfiles/collection/sorting.py` | Pure sort criteria, directions, natural comparison keys, legacy file categories, and deterministic ordering without filesystem access. |
 | `src/tidyfiles/filename/filename_format.py` | Pure parser producing immutable, source-ordered literal spans and token occurrences; structured parse errors retain the exact input expression, offset, and optional offending token. |
 | `src/tidyfiles/filename/filename_evaluator.py` | Pure per-file and ordered-batch evaluation of parsed tokens and extensions; returns raw values, resolved candidates, validated names, and file-specific diagnostics. |
-| `src/tidyfiles/filename/filename_integration.py` | Collection-snapshot adapter, read-only directory-count cache, structured evaluation results, request-currency checks, cooperative cancellation, progress, and one bounded background worker. |
+| `src/tidyfiles/filename/directory_metadata.py` | Read-only directory observations, diagnostics, and bounded directory-count caching. |
+| `src/tidyfiles/filename/filename_integration.py` | Collection-snapshot adapter, structured evaluation results, request-currency checks, cooperative cancellation, progress, and one bounded background worker. |
 | `src/tidyfiles/ui/format_reference.py` | Categorized parser-valid token insertion examples and the read-only filename-format reference text. |
 | `src/tidyfiles/filename/filename_validation.py` | Pure legacy-character substitution and validation of one Windows filename component, including reserved device names, Unicode safety, and UTF-16 component length. |
 | `src/tidyfiles/operations/destination_planning.py` | Read-only batch planning from a finalized snapshot and current filename evaluation, collision and dependency classification, and collision-only subset replanning. |
@@ -399,12 +400,16 @@ operating-system filesystem call. Evaluation never mutates the collection.
 Batch errors remain visible per entry, while any parser, token, metadata or
 filename-validation error makes the entire rename batch invalid.
 
-The service cache is a bounded 256-entry LRU for the service lifetime, keyed by
-lexically normalized absolute directory path and available filesystem object
-identity. Successful and failed enumerations can be reused while the identity
-is unchanged. Filesystems without a usable identity are not cached across
-requests. Consumers can invalidate cached metadata or submit a forced refresh;
-these operations invalidate prior evaluation currency. A cache hit and an
+The read-only provider in `directory_metadata.py` defaults to a bounded
+256-entry LRU keyed by lexically normalized absolute directory path and
+available filesystem object identity. The evaluation service owns one cache
+for its lifetime and supplies it to each request. Standalone collection
+evaluation creates a cache when its caller supplies none. Execution preflight
+uses standalone evaluation with forced metadata refresh. Successful and
+failed enumerations can be reused while the identity is unchanged.
+Filesystems without a usable identity are not cached across requests.
+Consumers can invalidate cached metadata or submit a forced refresh, which
+invalidates prior evaluation currency. A cache hit and an
 identity check do not prove that directory contents stayed unchanged. The
 result request ID, collection ID/revision, expression and settings must all
 match current inputs. `current_result()` checks a supplied snapshot and

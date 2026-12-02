@@ -17,9 +17,9 @@ from tidyfiles.collection.collection import (
     WorkingCollection,
 )
 from tidyfiles.collection.discovery import DiscoveryState, FilesystemDiscovery
+from tidyfiles.filename.directory_metadata import DirectoryCountCache
 from tidyfiles.filename.filename_integration import (
     DiagnosticKind,
-    DirectoryCountCache,
     EvaluationDiagnostic,
     EvaluationSettings,
     EvaluationState,
